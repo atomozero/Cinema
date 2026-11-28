@@ -143,6 +143,24 @@ Helper::Start(const char* script, const char* cache)
 		// the worker: it would never see the end of it while the helper runs
 		for (int fd = 3, last = getdtablesize(); fd < last; fd++)
 			close(fd);
+		// imported as a module rather than run as a script, with its
+		// compiled code kept in Cinema's cache: Python compiles a script it
+		// runs at every start, and cannot keep it next to the helper, in
+		// its package (most of a second of the AC100); as a script again
+		// if Python is older
+		BString prefix("pycache_prefix=");
+		prefix << cache << "/python";
+		static const char* kLauncher =
+			"import sys, importlib.util as u\n"
+			"s = sys.argv[1]; sys.argv = sys.argv[1:]\n"
+			"spec = u.spec_from_file_location('cinema_helper', s)\n"
+			"m = u.module_from_spec(spec); sys.modules['cinema_helper'] = m\n"
+			"try:\n"
+			"    spec.loader.exec_module(m); m.serve()\n"
+			"finally:\n"
+			"    getattr(m, 'stop_children', lambda: None)()\n";
+		execlp("python3", "python3", "-X", prefix.String(), "-c", kLauncher,
+			script, cache, language.String(), (char*)NULL);
 		execlp("python3", "python3", script, cache, language.String(),
 			(char*)NULL);
 		_exit(127);

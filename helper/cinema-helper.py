@@ -86,7 +86,6 @@
 
 import hashlib
 import html
-import http.server
 import json
 import os
 import platform
@@ -1872,6 +1871,18 @@ class YouTubeApi:
 		in. From its service worker's data (3 KB), kept some hours."""
 		with self.lock:
 			when, visitor = self.visitor
+		if not visitor and cache:
+			# the one of the last run, if still young: the first video of a
+			# start then waits for no other request
+			try:
+				with open(os.path.join(cache, "youtube-visitor.json"),
+						encoding="utf-8") as file:
+					kept = json.load(file)
+				when, visitor = float(kept["time"]), str(kept["visitor"])
+				with self.lock:
+					self.visitor = (when, visitor)
+			except (OSError, ValueError, KeyError, TypeError):
+				pass
 		if visitor and time.time() - when < self.VISITOR_TIME:
 			return visitor
 		client, number = self.context()
@@ -1882,6 +1893,9 @@ class YouTubeApi:
 		visitor = match.group(1) if match else ""
 		with self.lock:
 			self.visitor = (time.time(), visitor)
+		if visitor and cache:
+			write_json(os.path.join(cache, "youtube-visitor.json"),
+				{"time": time.time(), "visitor": visitor})
 		return visitor
 
 	def player(self, media_id):
@@ -1906,9 +1920,14 @@ class YouTubeApi:
 		if (answer.get("playabilityStatus") or {}).get("status") != "OK":
 			if (answer.get("playabilityStatus") or {}).get("status") \
 					== "LOGIN_REQUIRED":
-				# another visitor the next time
+				# another visitor the next time, not the one kept either
 				with self.lock:
 					self.visitor = (0, "")
+				if cache:
+					try:
+						os.remove(os.path.join(cache, "youtube-visitor.json"))
+					except OSError:
+						pass
 			return None
 		answer["_agent"] = agent
 		with self.lock:
@@ -2417,6 +2436,9 @@ class Relay:
 			int(duration or 0))
 
 	def start(self):
+		# loaded here: it brings the email package with it, seconds of the
+		# AC100 at every start for a relay most never use now
+		import http.server
 		relay = self
 
 		class Handler(http.server.BaseHTTPRequestHandler):
@@ -4733,7 +4755,9 @@ def rest():
 	sys.stdout.flush()
 	os.environ["CINEMA_HELPER_REBORN"] = path
 	try:
-		os.execv(sys.executable, [sys.executable] + sys.argv)
+		# as it was started: through the launcher that keeps it compiled
+		os.execv(sys.executable, [sys.executable]
+			+ list(getattr(sys, "orig_argv", [None] + sys.argv)[1:]))
 	except OSError:
 		os.environ.pop("CINEMA_HELPER_REBORN", None)
 

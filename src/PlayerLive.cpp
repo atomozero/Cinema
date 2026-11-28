@@ -1867,7 +1867,10 @@ Player::_LiveLoop()
 					if (room == 0) {
 						if (soundDead)
 							break;
-						snooze_until(system_time() + 5000, B_SYSTEM_TIMEBASE);
+						// seconds of sound wait in the ring: looked at again
+						// in 20 ms, not 5, which woke this thread above the
+						// decoders 200 times a second
+						snooze_until(system_time() + 20000, B_SYSTEM_TIMEBASE);
 						continue;
 					}
 					size_t bytes = std::min(room, fLivePcm.size() - offset);
