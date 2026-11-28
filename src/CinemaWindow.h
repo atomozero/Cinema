@@ -42,7 +42,18 @@ class VideoGrid;
 class Worker;
 
 
-class CinemaWindow : public BDirectWindow {
+// The window is an ordinary BWindow: as a BDirectWindow the compositor of
+// RenkuOS draws the whole screen again and again while it shows, 35% of the
+// AC100's processor with nothing playing. The direct full screen
+// (CINEMA_DIRECT) needs one: built with -DCINEMA_DIRECT_WINDOW only.
+#ifdef CINEMA_DIRECT_WINDOW
+#define CINEMA_WINDOW_BASE BDirectWindow
+#else
+#define CINEMA_WINDOW_BASE BWindow
+#endif
+
+
+class CinemaWindow : public CINEMA_WINDOW_BASE {
 public:
 								CinemaWindow();
 	virtual						~CinemaWindow();
@@ -50,7 +61,9 @@ public:
 	virtual	void				DispatchMessage(BMessage* message,
 									BHandler* handler);
 	virtual	void				MessageReceived(BMessage* message);
+#ifdef CINEMA_DIRECT_WINDOW
 	virtual	void				DirectConnected(direct_buffer_info* info);
+#endif
 	virtual	bool				QuitRequested();
 			bool				Scripting(BMessage* message)
 									{ return _Scripting(message); }

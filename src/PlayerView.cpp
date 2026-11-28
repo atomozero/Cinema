@@ -701,6 +701,8 @@ PlayerView::_UpdateStatistics()
 			source = B_TRANSLATE("From a file");
 		else if (strcmp(stats.source, "relay") == 0)
 			source = B_TRANSLATE("From YouTube, through the helper");
+		else if (strcmp(stats.source, "pair") == 0)
+			source = B_TRANSLATE("From YouTube, picture and sound apart");
 		else if (strcmp(stats.source, "torrent") == 0)
 			source = B_TRANSLATE("From a torrent, as it downloads");
 		else if (strcmp(stats.source, "stream") == 0)

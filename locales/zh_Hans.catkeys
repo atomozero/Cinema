@@ -1,4 +1,4 @@
-1	chinese	application/x-vnd.atomozero-Cinema	3156791526
+1	chinese	application/x-vnd.atomozero-Cinema	3628453207
 Video quality:	Settings		视频画质：
 Downloaded	Detail		已下载
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		自动模式会在不认识的显卡上询问一次是否能看到视频。播放时可按 O 切换。
@@ -40,6 +40,7 @@ Podcasts	Window	the folder of the podcasts downloaded, by podcast	播客
 official music video	Categories		官方音乐视频
 The video could not be downloaded	Window		无法下载该视频
 video overlay	Player		视频叠加层
+From YouTube, picture and sound apart	Player		来自 YouTube，画面与声音分开
 MediaPlayer could not be started: %error%	Window		无法启动 MediaPlayer：%error%
 Remove from favorites	Grid		从收藏中移除
 Downloaded	Categories		已下载

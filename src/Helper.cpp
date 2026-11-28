@@ -395,6 +395,19 @@ Helper::PreferredLanguages()
 }
 
 
+/*!	Whether a video is being watched: the helper leaves what it brings up
+	to date behind until it is closed.
+*/
+void
+Helper::SetWatching(bool watching)
+{
+	Json request = Json::MakeObject();
+	request.Set("type", "watching");
+	request.Set("on", watching);
+	_Send(request, false);
+}
+
+
 void
 Helper::SetLanguages()
 {

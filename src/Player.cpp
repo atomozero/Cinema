@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "Deliver.h"
+#include "Json.h"
 #include "LiveAddress.h"
 #include "Messages.h"
 
@@ -155,6 +156,19 @@ Player::_Start(const char* address, bigtime_t startAt, bool sameVideo)
 		fStartAt = 0;
 	fRelay = fAddress.StartsWith("http://127.0.0.1:");
 	fRelayDuration = 0;
+	// a pair: {"video", "audio", "agent", "headers", "duration"}
+	fPair = fAddress.StartsWith("pair:");
+	if (fPair) {
+		BString text;
+		fAddress.CopyInto(text, 5, fAddress.Length() - 5);
+		Json pair = Json::Parse(std::string(text.String()));
+		fPairVideo = pair.GetString("video").c_str();
+		fPairAudio = pair.GetString("audio").c_str();
+		fPairAgent = pair.GetString("agent").c_str();
+		fPairHeaders = pair.GetString("headers").c_str();
+		if (fPairVideo.IsEmpty())
+			fPair = false;
+	}
 	fFirstTime = -1;
 	if (fRelay) {
 		int32 slash = fAddress.FindLast('/');
@@ -270,6 +284,9 @@ Player::_Open()
 	bool tryFFmpeg = !fLive && (mediaKit == NULL || strcmp(mediaKit, "0") == 0)
 		&& (fAddress.ByteAt(0) == '/' || fAddress.StartsWith("http://")
 			|| fAddress.StartsWith("https://"));
+	// a pair of YouTube only FFmpeg opens, whatever was asked
+	if (fPair)
+		tryFFmpeg = true;
 	fFFmpeg = tryFFmpeg;
 	if (fLive || tryFFmpeg) {
 		if (_OpenLive() || fLive || fQuit)

@@ -1,4 +1,4 @@
-1	japanese	application/x-vnd.atomozero-Cinema	3156791526
+1	japanese	application/x-vnd.atomozero-Cinema	3628453207
 Video quality:	Settings		動画の画質:
 Downloaded	Detail		ダウンロード済み
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		自動では、知らないグラフィックカードで動画が見えるかを一度だけ尋ねます。再生中は O で切り替えられます。
@@ -40,6 +40,7 @@ Podcasts	Window	the folder of the podcasts downloaded, by podcast	ポッドキ�
 official music video	Categories		公式ミュージックビデオ
 The video could not be downloaded	Window		動画をダウンロードできませんでした
 video overlay	Player		ビデオオーバーレイ
+From YouTube, picture and sound apart	Player		YouTube から、映像と音声を別々に
 MediaPlayer could not be started: %error%	Window		MediaPlayer を起動できません: %error%
 Remove from favorites	Grid		お気に入りから削除
 Downloaded	Categories		ダウンロード済み

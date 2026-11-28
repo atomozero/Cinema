@@ -73,6 +73,8 @@ struct PlayerStatistics {
 };
 
 
+class ChunkedHttp;
+
 class Player {
 public:
 								Player(const BMessenger& target);
@@ -178,6 +180,9 @@ private:
 			void				_CheckEnded();
 			void				_FreeClock();
 			bool				_LiveReviveSound(int64 micros);
+			AVFormatContext*	_LiveOpenSound();
+			AVFormatContext*	_LiveOpenChunked(const BString& url,
+									ChunkedHttp** io);
 			void				_Failed();
 			status_t			_Tell(BMessage* message);
 			status_t			_Tell(uint32 what);
@@ -201,7 +206,7 @@ private:
 									size_t bytes);
 			void				_LiveAlignSound(int64 micros);
 			void				_LivePushSound(AVFrame* frame);
-			int64				_LiveFrameMicros(int index,
+			int64				_LiveFrameMicros(bool sound,
 									const AVFrame* frame) const;
 			int64				_LiveClock();
 		static	int					_LiveInterrupt(void* data);
@@ -211,6 +216,16 @@ private:
 			bigtime_t			fStartAt;
 			bool				fRelay;			// a stream of the relay
 			bigtime_t			fRelayDuration;
+			// a pair of YouTube ("pair:" and its JSON): the picture and the
+			// sound from files of their own, opened here rather than joined
+			// by the relay
+			bool				fPair = false;
+			BString				fPairVideo;
+			BString				fPairAudio;
+			BString				fPairAgent;
+			BString				fPairHeaders;	// "Name: value\r\n"...
+			ChunkedHttp*		fPairVideoIO = NULL;
+			ChunkedHttp*		fPairAudioIO = NULL;
 			std::atomic<bigtime_t> fFirstTime;	// of the stream, or -1
 			// the time of the pictures, counted from where the video starts or
 			// was sought to: the ffmpeg add-on gives start_time in the time
@@ -234,6 +249,8 @@ private:
 			std::atomic<bool>	fOverlayAllowed;	// by the settings
 
 			AVFormatContext*	fLiveFormat;
+			AVFormatContext*	fLiveSoundFormat = NULL;
+									// the sound's file, in a pair
 			AVCodecContext*		fLiveVideo;
 			AVCodecContext*		fLiveAudio;
 			void*				fLiveHwOpaque;
@@ -297,6 +314,7 @@ private:
 			BSoundPlayer*		fSoundPlayer;
 			std::vector<BSoundPlayer*> fOldSoundPlayers;
 			bool				fTimingShown = false;
+			bigtime_t			fFirstPictureAt = 0;
 									// gone silent, kept until the close:
 									// other threads may still ask them
 			media_raw_audio_format fSound;

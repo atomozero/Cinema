@@ -32,6 +32,10 @@
 #   ":recommended") read with the cookies of WebPositive; "youtube check"
 #   tries them
 #   {"type": "check"}: whether TMDB takes the key
+#   A video of YouTube above 360p is found as "pair:{json}": the addresses
+#   of its picture and its sound, which the player opens both.
+#   {"type": "watching", "on": true}: a video is being watched; what is
+#   brought up to date behind waits for it to be closed
 #   {"type": "rest"}: Cinema uses nothing of the helper; it may start
 #   again to give back the memory of yt-dlp (only short of memory)
 #   {"type": "languages", "languages": "fr,en"}: the languages the system
@@ -577,6 +581,17 @@ def cached(name, fetch, fresh=None, stale=None):
 	return videos
 
 
+# a video is being watched (Cinema says so): the lists of the home brought
+# up to date behind wait for it to be closed, rather than taking the
+# processor and the memory (yt-dlp) a slow machine plays it with
+WATCHING = threading.Event()
+
+
+def wait_for_watching():
+	while WATCHING.is_set():
+		time.sleep(2)
+
+
 def refresh_later(path, fetch):
 	with REFRESHING_LOCK:
 		if path in REFRESHING:
@@ -586,6 +601,7 @@ def refresh_later(path, fetch):
 	def work():
 		try:
 			wait_for_play()
+			wait_for_watching()
 			videos = fetch()
 			if videos:
 				store_videos(path, videos)
@@ -1498,6 +1514,11 @@ class YouTubeProvider(Provider):
 		if not self.separate_ok(info):
 			return None
 		formats = info.get("requested_formats") or []
+		# the picture and the sound to the player, which opens both: no
+		# ffmpeg of the relay joining them (its memory, its processor, its
+		# key frame looked for at each jump); CINEMA_RELAY=1 for the relay
+		if not os.environ.get("CINEMA_RELAY"):
+			return pair_address(formats, info.get("duration") or 0)
 		inputs = [{"url": f["url"], "headers": f.get("http_headers") or {},
 			"codec": f.get("vcodec") or f.get("acodec") or ""}
 			for f in formats]
@@ -1512,6 +1533,13 @@ class YouTubeProvider(Provider):
 
 	def find(self, media_id, kind="video"):
 		url = "https://www.youtube.com/watch?v=" + media_id
+		# YouTube's player API first, at any size, without yt-dlp nor an
+		# ffmpeg of the relay: the player opens the picture and the sound
+		if not os.environ.get("CINEMA_RELAY"):
+			found = YOUTUBE_API.find(media_id, wanted_height())
+			if found:
+				timing("found through the player API")
+				return found
 		if wanted_height() > 360:
 			# QUICK_CLIENT first, which needs no JavaScript; then the web
 			# client, which runs it: without QuickJS or Node.js it stays at
@@ -1547,6 +1575,29 @@ class YouTubeProvider(Provider):
 		return url
 
 	def subtitles(self, media_id, kind="video"):
+		# from the answer of the player API, kept when the video was found:
+		# no yt-dlp loaded and run (seconds of the AC100's processor, just
+		# as the video starts) for what it already says
+		captions = None if os.environ.get("CINEMA_RELAY") \
+			else YOUTUBE_API.captions(media_id)
+		if captions is not None:
+			tracks = []
+			seen = set()
+			for track in captions:
+				language = track.get("languageCode") or ""
+				automatic = track.get("kind") == "asr"
+				if not language or (language, automatic) in seen:
+					continue
+				seen.add((language, automatic))
+				name = track.get("name") or {}
+				name = name.get("simpleText") or "".join(run.get("text", "")
+					for run in name.get("runs") or [])
+				tracks.append({"language": language, "name": clean(name),
+					"automatic": automatic})
+			# an automatic track where there is a written one: not offered
+			written = {t["language"] for t in tracks if not t["automatic"]}
+			return [t for t in tracks if not (t["automatic"]
+				and t["language"] in written)]
 		info = self.video_info(media_id, False)
 		if not info:
 			return []
@@ -1581,6 +1632,30 @@ class YouTubeProvider(Provider):
 			and t["language"][:-len("-orig")] in automatic)]
 
 	def subtitle(self, media_id, kind, language, automatic):
+		captions = None if os.environ.get("CINEMA_RELAY") \
+			else YOUTUBE_API.captions(media_id)
+		if captions:
+			base = language.lower().split("-")[0]
+			chosen = None
+			for track in captions:
+				code = (track.get("languageCode") or "").lower()
+				if (track.get("kind") == "asr") != bool(automatic):
+					continue
+				if code == language.lower():
+					chosen = track
+					break
+				if chosen is None and code.split("-")[0] == base:
+					chosen = track
+			if chosen and chosen.get("baseUrl"):
+				answer = YOUTUBE_API.answer_of(media_id) or {}
+				try:
+					text = http_get(chosen["baseUrl"] + "&fmt=vtt",
+						{"User-Agent": answer.get("_agent", USER_AGENT)},
+						timeout=20).decode("utf-8", "replace")
+					if text.strip().startswith("WEBVTT"):
+						return text
+				except (OSError, ValueError):
+					pass
 		info = self.video_info(media_id, False)
 		if not info:
 			return None
@@ -1709,6 +1784,214 @@ class YouTubeProvider(Provider):
 			options["extractor_args"] = {"youtube": {}}
 			options["js_runtimes"] = self.JS_RUNTIMES
 		return None
+
+
+def yt_dlp_source(relative):
+	"""The text of a file of yt-dlp ("extractor/youtube/_base.py"), read
+	without loading yt-dlp: from its package, from the unpacked copy of the
+	single-file release, or from inside that zip; "" if not found."""
+	import importlib.util
+	try:
+		spec = importlib.util.find_spec("yt_dlp")
+		if spec is not None and spec.submodule_search_locations:
+			path = os.path.join(list(spec.submodule_search_locations)[0],
+				relative)
+			with open(path, encoding="utf-8") as file:
+				return file.read()
+	except (ImportError, ValueError, OSError):
+		pass
+	for directory in os.environ.get("PATH", "").split(os.pathsep):
+		candidate = os.path.join(directory, "yt-dlp")
+		if not os.path.isfile(candidate):
+			continue
+		try:
+			unpacked, ready = unpacked_yt_dlp(candidate)
+			if ready:
+				with open(os.path.join(unpacked, "yt_dlp", relative),
+						encoding="utf-8") as file:
+					return file.read()
+			import zipfile
+			with zipfile.ZipFile(candidate) as archive:
+				return archive.read("yt_dlp/" + relative).decode("utf-8")
+		except (OSError, KeyError, ValueError):
+			pass
+	return ""
+
+
+class YouTubeApi:
+	"""YouTube's player API asked as its client for visionOS: the separate
+	picture and sound of a video, at every size, in one request of a few
+	hundred milliseconds, without yt-dlp (its 30 to 40 MB, its seconds of
+	loading on the AC100) nor YouTube's JavaScript. What it asks with is
+	read from yt-dlp's own source, which follows YouTube's changes; these
+	are used when that cannot be read. None from find() sends the video
+	the yt-dlp way."""
+
+	CLIENT = {"clientName": "VISIONOS", "clientVersion": "1.02",
+		"deviceMake": "Apple", "deviceModel": "RealityDevice17,1",
+		"userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) "
+			"AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 "
+			"Safari/605.1.15",
+		"osName": "visionOS", "osVersion": "26.5.23O471"}
+	CLIENT_NUMBER = 101
+	VISITOR_TIME = 6 * 60 * 60
+
+	def __init__(self):
+		self.lock = threading.Lock()
+		self.client = None
+		self.visitor = (0, "")
+		# the last answers, for the subtitles of the video just found
+		self.answers = {}
+
+	def context(self):
+		"""The client of visionOS as yt-dlp describes it, else CLIENT."""
+		with self.lock:
+			if self.client is not None:
+				return self.client
+		client, number = dict(self.CLIENT), self.CLIENT_NUMBER
+		try:
+			import ast
+			text = yt_dlp_source("extractor/youtube/_base.py")
+			start = text.index("'visionos': {") + len("'visionos': ")
+			depth = 0
+			for end in range(start, len(text)):
+				depth += {"{": 1, "}": -1}.get(text[end], 0)
+				if depth == 0:
+					break
+			entry = ast.literal_eval(text[start:end + 1])
+			client = dict(entry["INNERTUBE_CONTEXT"]["client"])
+			number = int(entry["INNERTUBE_CONTEXT_CLIENT_NAME"])
+		except (ValueError, KeyError, SyntaxError, TypeError):
+			pass
+		with self.lock:
+			self.client = (client, number)
+			return self.client
+
+	def visitor_id(self):
+		"""Who YouTube takes the requests for: without it, it asks to sign
+		in. From its service worker's data (3 KB), kept some hours."""
+		with self.lock:
+			when, visitor = self.visitor
+		if visitor and time.time() - when < self.VISITOR_TIME:
+			return visitor
+		client, number = self.context()
+		text = http_get("https://www.youtube.com/sw.js_data",
+			{"User-Agent": client.get("userAgent", USER_AGENT)},
+			timeout=15, limit=256 * 1024).decode("utf-8", "replace")
+		match = re.search(r'"(Cg[A-Za-z0-9_%-]{10,})"', text)
+		visitor = match.group(1) if match else ""
+		with self.lock:
+			self.visitor = (time.time(), visitor)
+		return visitor
+
+	def player(self, media_id):
+		"""What the player API says of a video, or None."""
+		client, number = self.context()
+		visitor = self.visitor_id()
+		language = system_language()
+		context = dict(client, visitorData=visitor)
+		if language:
+			context["hl"] = YOUTUBE_LANGUAGES.get(language, language)
+		body = json.dumps({"context": {"client": context},
+			"videoId": media_id, "contentCheckOk": True,
+			"racyCheckOk": True}).encode()
+		agent = client.get("userAgent", USER_AGENT)
+		answer = json.loads(http_get(
+			"https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+			{"Content-Type": "application/json", "User-Agent": agent,
+			"X-YouTube-Client-Name": str(number),
+			"X-YouTube-Client-Version": client.get("clientVersion", ""),
+			"Origin": "https://www.youtube.com",
+			"X-Goog-Visitor-Id": visitor}, data=body, timeout=20))
+		if (answer.get("playabilityStatus") or {}).get("status") != "OK":
+			if (answer.get("playabilityStatus") or {}).get("status") \
+					== "LOGIN_REQUIRED":
+				# another visitor the next time
+				with self.lock:
+					self.visitor = (0, "")
+			return None
+		answer["_agent"] = agent
+		with self.lock:
+			self.answers[media_id] = (time.time(), answer)
+			while len(self.answers) > 8:
+				del self.answers[min(self.answers,
+					key=lambda key: self.answers[key][0])]
+		return answer
+
+	def answer_of(self, media_id):
+		"""The answer of the player API for a video, the one kept if it is
+		recent (its addresses last hours), or None."""
+		with self.lock:
+			kept = self.answers.get(media_id)
+		if kept and time.time() - kept[0] < 3 * 60 * 60:
+			return kept[1]
+		try:
+			return self.player(media_id)
+		except (OSError, ValueError):
+			return None
+
+	def captions(self, media_id):
+		"""The subtitle tracks the player API names, [] for none, None if
+		it did not answer: each with "baseUrl", "languageCode", "kind"
+		("asr" for those YouTube makes by itself) and "name"."""
+		answer = self.answer_of(media_id)
+		if not answer:
+			return None
+		return (((answer.get("captions") or {}).get(
+			"playerCaptionsTracklistRenderer") or {}).get(
+			"captionTracks") or [])
+
+	def find(self, media_id, height):
+		"""The pair of a video up to height (H.264, the tallest there is;
+		AAC) for the player, or None."""
+		try:
+			answer = self.player(media_id)
+		except (OSError, ValueError):
+			return None
+		if not answer:
+			return None
+		formats = (answer.get("streamingData") or {}).get(
+			"adaptiveFormats") or []
+		pictures = [f for f in formats if f.get("url")
+			and "avc1" in f.get("mimeType", "")]
+		sounds = [f for f in formats if f.get("url")
+			and "mp4a" in f.get("mimeType", "")]
+		fitting = [f for f in pictures if as_int(f.get("height"), 0) <= height]
+		if not sounds or not pictures:
+			return None
+		picture = max(fitting, key=lambda f: (as_int(f.get("height"), 0),
+			as_int(f.get("bitrate"), 0))) if fitting else min(pictures,
+			key=lambda f: as_int(f.get("height"), 0))
+		# the video's own sound: the original or default track, not one
+		# YouTube dubbed by itself into another language, nor the
+		# compressed (DRC) variant; then the best of those
+		def own(f):
+			track = f.get("audioTrack") or {}
+			return (bool(track.get("audioIsDefault"))
+				or "acont%3Doriginal" in f.get("url", "")
+				or not track, not f.get("isDrc"))
+		sound = max(sounds, key=lambda f: (own(f),
+			as_int(f.get("bitrate"), 0)))
+		headers = {"User-Agent": answer["_agent"]}
+		duration = as_int((answer.get("videoDetails") or {}).get(
+			"lengthSeconds"), 0)
+		return pair_address([dict(picture, http_headers=headers),
+			dict(sound, http_headers=headers)], duration)
+
+
+YOUTUBE_API = YouTubeApi()
+
+
+def pair_address(formats, duration):
+	"""The address of a picture and its sound for the player to open both:
+	"pair:" and their addresses, with the user agent and the headers FFmpeg
+	takes (those of the picture, which YouTube gives the same for both)."""
+	headers = dict(formats[0].get("http_headers") or {})
+	agent = headers.pop("User-Agent", "")
+	return "pair:" + json.dumps({"video": formats[0]["url"],
+		"audio": formats[1]["url"], "agent": agent,
+		"headers": "".join("%s: %s\r\n" % item for item in headers.items()),
+		"duration": duration}, ensure_ascii=True)
 
 
 def register(provider_class):
@@ -4246,6 +4529,12 @@ def work(request):
 	if request.get("type") == "check":
 		threading.Thread(target=job_check, daemon=True).start()
 		return
+	if request.get("type") == "watching":
+		if request.get("on"):
+			WATCHING.set()
+		else:
+			WATCHING.clear()
+		return
 	if request.get("type") == "rest":
 		# Cinema uses nothing of it: the memory of yt-dlp may go
 		REST[0] = True
@@ -4432,7 +4721,7 @@ def rest():
 	"""Starts again as it was, in the same process with the same pipes to
 	Cinema, which sees nothing of it: what it was told is kept in a file."""
 	state = {"height": HEIGHT[0], "limit": LIMIT[0], "languages": LANGUAGES,
-		"account": ACCOUNT["enabled"]}
+		"account": ACCOUNT["enabled"], "watching": WATCHING.is_set()}
 	dlna = PROVIDERS.get("dlna")
 	if dlna is not None:
 		with dlna.lock:
@@ -4465,6 +4754,8 @@ def reborn():
 		LANGUAGES[:] = languages
 		LANGUAGE = languages[0]
 	ACCOUNT["enabled"] = bool(state.get("account"))
+	if state.get("watching"):
+		WATCHING.set()
 	kept = state.get("dlna")
 	if isinstance(kept, dict):
 		dlna = DlnaProvider()
@@ -4484,8 +4775,10 @@ def serve():
 		answer({"type": "providers", "providers":
 			[provider.describe() for provider in PROVIDERS.values()]})
 		answer({"type": "ready"})
+		# yt-dlp made ready only for the relay's way: the player API finds
+		# the videos without it, and its memory waits for a search
 		youtube = PROVIDERS.get("youtube")
-		if youtube is not None:
+		if youtube is not None and os.environ.get("CINEMA_RELAY"):
 			threading.Thread(target=lambda: ignore_errors(youtube.warm_up),
 				daemon=True).start()
 		threading.Thread(target=lambda: ignore_errors(prune_cache),

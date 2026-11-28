@@ -50,6 +50,7 @@ extern "C" {
 #include <mutex>
 #include <thread>
 
+#include "ChunkedHttp.h"
 #include "Deliver.h"
 #include "LiveAddress.h"
 #include "Messages.h"
@@ -348,6 +349,9 @@ Player::_OpenLive()
 			_Failed();
 			return false;
 		}
+	} else if (fPair) {
+		live.url = fPairVideo;
+		live.agent = fPairAgent;
 	} else {
 		live.url = fAddress;
 		if (fRelay && fStartAt > 0)
@@ -368,7 +372,10 @@ Player::_OpenLive()
 	// the server said no: an address that expired, or was given to another
 	// network, which the Media Kit would not open either
 	bool refused = false;
-	for (int attempt = 0; attempt < 2 && format == NULL && !fQuit
+	// a pair of YouTube: its picture read in ranges (ChunkedHttp)
+	if (fPair)
+		format = _LiveOpenChunked(fPairVideo, &fPairVideoIO);
+	for (int attempt = 0; !fPair && attempt < 2 && format == NULL && !fQuit
 			&& !refused; attempt++) {
 		format = avformat_alloc_context();
 		if (format == NULL)
@@ -380,6 +387,8 @@ Player::_OpenLive()
 			? "Cinema (Haiku)" : live.agent.String(), 0);
 		if (!live.referrer.IsEmpty())
 			av_dict_set(&options, "referer", live.referrer.String(), 0);
+		if (fPair && !fPairHeaders.IsEmpty())
+			av_dict_set(&options, "headers", fPairHeaders.String(), 0);
 		// a torrent the helper serves as it downloads waits for its pieces:
 		// minutes, rather than the 15 seconds of a server gone quiet
 		av_dict_set(&options, "rw_timeout",
@@ -450,9 +459,24 @@ Player::_OpenLive()
 	}
 	fLiveFormat = format;
 
+	// a pair: the sound from its own file, opened as the picture's was
+	AVFormatContext* soundFormat = format;
+	if (fPair) {
+		fLiveSoundFormat = _LiveOpenSound();
+		if (fLiveSoundFormat == NULL) {
+			if (getenv("CINEMA_PLAYER_DEBUG") != NULL)
+				fprintf(stderr, "player: ffmpeg could not open the sound\n");
+			_CloseLive();
+			if (!fQuit)
+				_Failed();
+			return true;
+		}
+		soundFormat = fLiveSoundFormat;
+	}
+
 	fLiveVideoIndex = _LiveVideoStream(live.height);
-	fLiveAudioIndex = av_find_best_stream(format, AVMEDIA_TYPE_AUDIO, -1,
-		fLiveVideoIndex, NULL, 0);
+	fLiveAudioIndex = av_find_best_stream(soundFormat, AVMEDIA_TYPE_AUDIO, -1,
+		soundFormat == format ? fLiveVideoIndex : -1, NULL, 0);
 	if (fLiveAudioIndex < 0)
 		fLiveAudioIndex = -1;
 	// an HLS stream shows all its sizes at once, and every one not left
@@ -465,18 +489,25 @@ Player::_OpenLive()
 		fLiveVideoRate[1] = stream->avg_frame_rate.den;
 	}
 	if (fLiveAudioIndex >= 0) {
-		fLiveAudioBase[0] = format->streams[fLiveAudioIndex]->time_base.num;
-		fLiveAudioBase[1] = format->streams[fLiveAudioIndex]->time_base.den;
+		fLiveAudioBase[0] = soundFormat->streams[fLiveAudioIndex]->time_base.num;
+		fLiveAudioBase[1] = soundFormat->streams[fLiveAudioIndex]->time_base.den;
 	}
 	for (unsigned i = 0; i < format->nb_streams; i++) {
 		format->streams[i]->discard = (int)i == fLiveVideoIndex
-			|| (int)i == fLiveAudioIndex ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
+			|| ((int)i == fLiveAudioIndex && soundFormat == format)
+				? AVDISCARD_DEFAULT : AVDISCARD_ALL;
+	}
+	if (soundFormat != format) {
+		for (unsigned i = 0; i < soundFormat->nb_streams; i++) {
+			soundFormat->streams[i]->discard = (int)i == fLiveAudioIndex
+				? AVDISCARD_DEFAULT : AVDISCARD_ALL;
+		}
 	}
 	fLiveVideo = open_decoder(format, fLiveVideoIndex, true,
 		&fLiveHwOpaque);
 	if (fLiveVideo == NULL)
 		fLiveVideoIndex = -1;
-	fLiveAudio = open_decoder(format, fLiveAudioIndex, false, NULL);
+	fLiveAudio = open_decoder(soundFormat, fLiveAudioIndex, false, NULL);
 	if (fLiveAudio == NULL)
 		fLiveAudioIndex = -1;
 	fLiveLate = fLiveOnTime = 0;
@@ -484,6 +515,7 @@ Player::_OpenLive()
 	fLiveKeyWait = 10000000;
 	fStruggleSent = false;
 	fTimingShown = false;
+	fFirstPictureAt = 0;
 	{
 		BAutolock locker(fStatsLock);
 		fHasStats = false;
@@ -607,7 +639,11 @@ Player::_OpenLive()
 			fLiveBase = start;
 			fLiveSoundEnd = start + fStartAt;
 			if (fStartAt > 0) {
-				// from the key frame before, what comes before is not played
+				// from the key frame before, what comes before is not played;
+				// the sound of a pair sought to the same time in its file
+				if (fLiveSoundFormat != NULL)
+					av_seek_frame(fLiveSoundFormat, -1, start + fStartAt,
+						AVSEEK_FLAG_BACKWARD);
 				if (av_seek_frame(format, -1, start + fStartAt,
 						AVSEEK_FLAG_BACKWARD) >= 0)
 					fLiveSkipBefore = start + fStartAt;
@@ -676,8 +712,68 @@ Player::_CloseLive()
 	fLiveHwOpaque = NULL;
 	if (fLiveFormat != NULL)
 		avformat_close_input(&fLiveFormat);
+	if (fLiveSoundFormat != NULL)
+		avformat_close_input(&fLiveSoundFormat);
+	// what read the files of a pair, once they are closed
+	delete fPairVideoIO;
+	fPairVideoIO = NULL;
+	delete fPairAudioIO;
+	fPairAudioIO = NULL;
 	fLiveVideoIndex = fLiveAudioIndex = -1;
 	fLivePcm.clear();
+}
+
+
+/*!	The file of the sound of a pair, open and looked into, or NULL: with
+	the user agent and headers of the picture's, retried once as it is.
+*/
+AVFormatContext*
+Player::_LiveOpenSound()
+{
+	return _LiveOpenChunked(fPairAudio, &fPairAudioIO);
+}
+
+
+/*!	A file of a pair, open through ChunkedHttp and looked into, or NULL:
+	retried once. *io is what reads it, to delete once it is closed.
+*/
+AVFormatContext*
+Player::_LiveOpenChunked(const BString& url, ChunkedHttp** io)
+{
+	*io = NULL;
+	// its server looked up first, giving up when the video is closed
+	if (!_LiveHostKnown(url))
+		return NULL;
+	AVIOInterruptCB interrupt = { &_LiveInterrupt, this };
+	for (int attempt = 0; attempt < 2 && !fQuit; attempt++) {
+		ChunkedHttp* reader = new(std::nothrow) ChunkedHttp(url.String(),
+			fPairAgent.String(), fPairHeaders.String(), interrupt);
+		if (reader == NULL || reader->Context() == NULL) {
+			delete reader;
+			return NULL;
+		}
+		AVFormatContext* file = avformat_alloc_context();
+		if (file == NULL) {
+			delete reader;
+			return NULL;
+		}
+		file->pb = reader->Context();
+		file->flags |= AVFMT_FLAG_CUSTOM_IO;
+		file->interrupt_callback = interrupt;
+		// the context is freed by a failure, not what reads it
+		if (avformat_open_input(&file, "", NULL, NULL) < 0) {
+			delete reader;
+			continue;
+		}
+		if (avformat_find_stream_info(file, NULL) < 0) {
+			avformat_close_input(&file);
+			delete reader;
+			continue;
+		}
+		*io = reader;
+		return file;
+	}
+	return NULL;
 }
 
 
@@ -837,6 +933,11 @@ Player::_LiveSkip(int level)
 void
 Player::_Struggling()
 {
+	// not in its first twenty seconds: they are the busiest of all on a
+	// slow machine (the home, the pictures, the helper starting), and a
+	// smaller size asked then stayed for a video it could play
+	if (fFirstPictureAt == 0 || system_time() - fFirstPictureAt < 20000000)
+		return;
 	if (fStruggleSent.exchange(true))
 		return;
 	BMessage struggling(kMsgPlayerStruggling);
@@ -993,13 +1094,14 @@ Player::_LiveHostKnown(const BString& address)
 
 
 int64
-Player::_LiveFrameMicros(int index, const AVFrame* frame) const
+Player::_LiveFrameMicros(bool sound, const AVFrame* frame) const
 {
 	int64 pts = frame->best_effort_timestamp;
 	if (pts == AV_NOPTS_VALUE)
 		return AV_NOPTS_VALUE;
-	const int* base = index == fLiveVideoIndex ? fLiveVideoBase
-		: fLiveAudioBase;
+	// said, not told by the index of the stream: a pair's two files both
+	// have a stream 0, and the sound took the time base of the picture
+	const int* base = sound ? fLiveAudioBase : fLiveVideoBase;
 	return av_rescale_q(pts, AVRational{ base[0], base[1] },
 		AVRational{ 1, 1000000 });
 }
@@ -1070,6 +1172,7 @@ Player::_LiveRender(AVFrame* frame)
 {
 	if (!fTimingShown) {
 		fTimingShown = true;
+		fFirstPictureAt = system_time();
 		TimingMark("first picture");
 	}
 	if (fBack == NULL)
@@ -1330,6 +1433,11 @@ Player::_LiveLoop()
 	const bool debug = getenv("CINEMA_LIVE_DEBUG") != NULL;
 	int decoded = 0, shown = 0, dropped = 0, lateCount = 0;
 	std::atomic<int> audioFrames(0);
+	// the sound packets read, and the widest hole between their times
+	// (CINEMA_LIVE_DEBUG), to tell sound late from sound missing
+	std::atomic<int> soundPackets(0);
+	std::atomic<int64> soundHole(0);
+	int64 lastSoundPts = AV_NOPTS_VALUE;
 	bigtime_t nextReport = system_time() + 5000000;
 	// for the statistics, every second
 	int droppedAll = 0, shownSecond = 0;
@@ -1403,7 +1511,7 @@ Player::_LiveLoop()
 	auto showFrames = [&](bool wait) -> bool {
 		while (!frames.empty() && !fQuit) {
 			AVFrame* next = frames.front();
-			int64 at = dueAt(_LiveFrameMicros(video, next));
+			int64 at = dueAt(_LiveFrameMicros(false, next));
 			int64 now = _LiveClock();
 			if (at != AV_NOPTS_VALUE && at > now) {
 				if (!wait)
@@ -1432,7 +1540,7 @@ Player::_LiveLoop()
 			bool late = known && now - at > kLateMicros;
 			bool drop = false;
 			if (late && started && !frames.empty()) {
-				int64 after = dueAt(_LiveFrameMicros(video, frames.front()));
+				int64 after = dueAt(_LiveFrameMicros(false, frames.front()));
 				drop = after != AV_NOPTS_VALUE && after <= now;
 			}
 			if (known)
@@ -1491,7 +1599,7 @@ Player::_LiveLoop()
 			if (status < 0)
 				continue;
 			while (avcodec_receive_frame(fLiveVideo, frame) == 0) {
-				int64 micros = _LiveFrameMicros(video, frame);
+				int64 micros = _LiveFrameMicros(false, frame);
 				if (micros != AV_NOPTS_VALUE && fLiveSkipBefore != INT64_MIN
 					&& micros < fLiveSkipBefore - 20000) {
 					// between the key frame and where it was asked to start
@@ -1553,29 +1661,43 @@ Player::_LiveLoop()
 	std::condition_variable soundCome;
 	std::atomic<bool> soundStop(false);
 	bool readEnded = false;
+	// the sound read to its end: with the pictures, or by its own reader
+	// when it comes from a file of its own (a pair of YouTube)
+	bool soundReadEnded = false;
 	// the network failed, rather than the video ending
 	bool readFailed = false;
 	fLiveStopRead = false;
-	auto readAll = [&]() {
+	AVFormatContext* soundFormat = fLiveSoundFormat;
+	// the packets of from: the pictures and the sound of the file, or the
+	// sound alone from the file of the sound (soundOnly)
+	auto readAll = [&](AVFormatContext* from, bool soundOnly) {
 		AVPacket* got = av_packet_alloc();
 		while (got != NULL && !fQuit && !fLiveStopRead) {
 			bool full;
 			{
 				// not when one queue alone is full: an MP4 has a second of
 				// each in turn, and the sound waiting for room in the ring
-				// would hold the pictures. Both enough, or far too much
+				// would hold the pictures. Both enough, or far too much.
+				// The sound of its own file waits only for its own queue
 				std::lock_guard<std::mutex> locker(readLock);
 				size_t soundEnough = audio >= 0 ? 150 : 0;
-				full = (read.size() >= maxReadPackets
-						&& soundRead.size() >= soundEnough)
-					|| read.size() + soundRead.size() >= maxReadPackets * 2;
+				if (soundOnly)
+					full = soundRead.size() >= maxReadPackets;
+				else if (soundFormat != NULL)
+					full = read.size() >= maxReadPackets;
+				else {
+					full = (read.size() >= maxReadPackets
+							&& soundRead.size() >= soundEnough)
+						|| read.size() + soundRead.size()
+							>= maxReadPackets * 2;
+				}
 			}
 			if (full) {
 				snooze_until(system_time() + 20000,
 					B_SYSTEM_TIMEBASE);
 				continue;
 			}
-			int status = av_read_frame(format, got);
+			int status = av_read_frame(from, got);
 			if (status < 0) {
 				if (status != AVERROR_EOF && !fQuit && !fLiveStopRead) {
 					std::lock_guard<std::mutex> locker(readLock);
@@ -1583,7 +1705,12 @@ Player::_LiveLoop()
 				}
 				break;
 			}
-			if (got->stream_index != video && got->stream_index != audio) {
+			// of the file of the pictures only its pictures, when the sound
+			// has a file of its own
+			bool isSound = soundOnly ? got->stream_index == audio
+				: soundFormat == NULL && got->stream_index == audio;
+			bool isPicture = !soundOnly && got->stream_index == video;
+			if (!isSound && !isPicture) {
 				av_packet_unref(got);
 				continue;
 			}
@@ -1596,7 +1723,14 @@ Player::_LiveLoop()
 			}
 			av_packet_move_ref(copy, got);
 			std::lock_guard<std::mutex> locker(readLock);
-			if (copy->stream_index == audio) {
+			if (isSound) {
+				soundPackets++;
+				if (copy->pts != AV_NOPTS_VALUE) {
+					if (lastSoundPts != AV_NOPTS_VALUE
+						&& copy->pts - lastSoundPts > soundHole)
+						soundHole = copy->pts - lastSoundPts;
+					lastSoundPts = copy->pts;
+				}
 				soundQueued++;
 				soundRead.push_back(copy);
 				soundCome.notify_one();
@@ -1611,18 +1745,41 @@ Player::_LiveLoop()
 	try {
 		reader = std::thread([&]() {
 			try {
-				readAll();
+				readAll(format, false);
 			} catch (...) {
 				std::lock_guard<std::mutex> locker(readLock);
 				readFailed = true;
 			}
 			std::lock_guard<std::mutex> locker(readLock);
 			readEnded = true;
+			if (soundFormat == NULL)
+				soundReadEnded = true;
 			soundCome.notify_one();
 		});
 	} catch (...) {
 		failed = true;
 		readEnded = true;
+		soundReadEnded = true;
+	}
+	// the sound of its own file, by a reader of its own
+	std::thread soundReader;
+	if (soundFormat != NULL && !failed) {
+		try {
+			soundReader = std::thread([&]() {
+				try {
+					readAll(soundFormat, true);
+				} catch (...) {
+					std::lock_guard<std::mutex> locker(readLock);
+					readFailed = true;
+				}
+				std::lock_guard<std::mutex> locker(readLock);
+				soundReadEnded = true;
+				soundCome.notify_one();
+			});
+		} catch (...) {
+			failed = true;
+			soundReadEnded = true;
+		}
 	}
 
 	// the sound, on a thread of its own above the decoders of the pictures:
@@ -1649,12 +1806,12 @@ Player::_LiveLoop()
 			AVPacket* next = NULL;
 			{
 				std::unique_lock<std::mutex> locker(readLock);
-				if (soundRead.empty() && !readEnded)
+				if (soundRead.empty() && !soundReadEnded)
 					soundCome.wait_for(locker, std::chrono::milliseconds(20));
 				if (!soundRead.empty()) {
 					next = soundRead.front();
 					soundRead.pop_front();
-				} else if (readEnded)
+				} else if (soundReadEnded)
 					break;
 			}
 			if (next == NULL)
@@ -1665,7 +1822,7 @@ Player::_LiveLoop()
 			soundQueued--;
 			while (status >= 0 && !fQuit && !soundStop
 				&& avcodec_receive_frame(fLiveAudio, got) == 0) {
-				int64 micros = _LiveFrameMicros(audio, got);
+				int64 micros = _LiveFrameMicros(true, got);
 				if (micros != AV_NOPTS_VALUE && micros < fLiveSkipBefore) {
 					// before where it was asked to start
 					av_frame_unref(got);
@@ -1835,13 +1992,14 @@ Player::_LiveLoop()
 				readCount = read.size();
 			}
 			int64 head = frames.empty() ? 0
-				: dueAt(_LiveFrameMicros(video, frames.front()));
+				: dueAt(_LiveFrameMicros(false, frames.front()));
 			fprintf(stderr, "live: decoded %d shown %d dropped %d late %d "
-				"audio %d skip %d | clock %.2f next %.2f | packets %zu "
+				"audio %d (read %d, hole %lld) skip %d | clock %.2f next %.2f | packets %zu "
 				"(%.1fs) frames %zu read %zu sound %.2fs | %s cinema %.0f%% "
 				"system %.0f%% | level %.1f dB gain %+.1f dB%s\n", decoded,
 				shown, dropped,
-				lateCount, audioFrames.load(), fLiveSkipLevel, _LiveClock() / 1e6,
+				lateCount, audioFrames.load(), soundPackets.load(),
+				(long long)soundHole.load(), fLiveSkipLevel, _LiveClock() / 1e6,
 				head / 1e6, packets.size(), queuedSpan() / 1e6, frames.size(),
 				readCount,
 				fFrameSize > 0 && fSound.frame_rate > 0
@@ -1850,6 +2008,8 @@ Player::_LiveLoop()
 				fLoudness.LevelDB(), fLoudness.GainDB(),
 				fLoudness.IsEnabled() ? "" : " (even volume off)");
 			decoded = shown = dropped = lateCount = audioFrames = 0;
+			soundPackets = 0;
+			soundHole = 0;
 			nextReport += 5000000;
 		}
 
@@ -1886,6 +2046,7 @@ Player::_LiveLoop()
 			stats.gainDB = fLoudness.GainDB();
 			stats.evenVolume = fLoudness.IsEnabled();
 			stats.source = fLive ? "stream" : fRelay ? "relay"
+				: fPair ? "pair"
 				: fAddress.StartsWith("http://localhost:") ? "torrent"
 				: fAddress.ByteAt(0) == '/' ? "file" : "web";
 			{
@@ -1955,6 +2116,8 @@ Player::_LiveLoop()
 	soundCome.notify_all();
 	if (reader.joinable())
 		reader.join();
+	if (soundReader.joinable())
+		soundReader.join();
 	if (sound.joinable())
 		sound.join();
 	for (AVPacket* queued : read)

@@ -1,4 +1,4 @@
-1	english	application/x-vnd.atomozero-Cinema	3156791526
+1	english	application/x-vnd.atomozero-Cinema	3628453207
 Video quality:	Settings		Video quality:
 Downloaded	Detail		Downloaded
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.
@@ -40,6 +40,7 @@ Podcasts	Window	the folder of the podcasts downloaded, by podcast	Podcasts
 official music video	Categories		official music video
 The video could not be downloaded	Window		The video could not be downloaded
 video overlay	Player		video overlay
+From YouTube, picture and sound apart	Player		From YouTube, picture and sound apart
 MediaPlayer could not be started: %error%	Window		MediaPlayer could not be started: %error%
 Remove from favorites	Grid		Remove from favorites
 Downloaded	Categories		Downloaded

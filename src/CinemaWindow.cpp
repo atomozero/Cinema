@@ -92,6 +92,10 @@ static const bigtime_t kStreamLifetime = 3LL * 60 * 60 * 1000000;
 static bool
 direct_enabled()
 {
+#ifndef CINEMA_DIRECT_WINDOW
+	// the direct full screen needs a BDirectWindow (CinemaWindow.h)
+	return false;
+#endif
 	const char* value = getenv("CINEMA_DIRECT");
 	return value != NULL && value[0] != '\0' && strcmp(value, "0") != 0;
 }
@@ -99,7 +103,7 @@ direct_enabled()
 
 CinemaWindow::CinemaWindow()
 	:
-	BDirectWindow(BRect(S(50), S(50), S(1000), S(650)),
+	CINEMA_WINDOW_BASE(BRect(S(50), S(50), S(1000), S(650)),
 		B_TRANSLATE_SYSTEM_NAME("Cinema"),
 		B_TITLED_WINDOW, B_AUTO_UPDATE_SIZE_LIMITS | B_QUIT_ON_WINDOW_CLOSE),
 	fCategories(LoadCategories()),
@@ -321,7 +325,7 @@ CinemaWindow::DispatchMessage(BMessage* message, BHandler* handler)
 			}
 		}
 	}
-	BDirectWindow::DispatchMessage(message, handler);
+	CINEMA_WINDOW_BASE::DispatchMessage(message, handler);
 }
 
 
@@ -570,6 +574,7 @@ void
 CinemaWindow::_PlayerOpened()
 {
 	TimingMark("player opened");
+	fHelper->SetWatching(true);
 	// only sound, a podcast say: its picture in place of the pictures
 	if (!fPlayer->HasVideo()) {
 		BString picture(fWorker->Cache());
@@ -1630,7 +1635,7 @@ CinemaWindow::ResolveSpecifier(BMessage* message, int32 index,
 {
 	if (what == B_DIRECT_SPECIFIER && is_cinema_property(property))
 		return this;
-	return BDirectWindow::ResolveSpecifier(message, index, specifier, what,
+	return CINEMA_WINDOW_BASE::ResolveSpecifier(message, index, specifier, what,
 		property);
 }
 
@@ -1886,11 +1891,13 @@ CinemaWindow::MessageReceived(BMessage* message)
 			break;
 		case kMsgHelperRest:
 		{
-			// nothing of the helper used for five minutes: no video open or
-			// hidden (the relay serves it), none got ready, nothing sent
-			// or downloaded
-			bool busy = fPlayerShown || fPlayerHidden || !fFinding.empty()
-				|| !fUploads.empty();
+			// nothing of the helper used for five minutes: no video it serves
+			// open or hidden (the relay, a torrent; a pair of YouTube is
+			// the player's own), none got ready, nothing sent or downloaded
+			bool serving = (fPlayerShown || fPlayerHidden)
+				&& (fPlayingAddress.StartsWith("http://127.0.0.1:")
+					|| fPlayingAddress.StartsWith("http://localhost:"));
+			bool busy = serving || !fFinding.empty() || !fUploads.empty();
 			for (const auto& download : fDownloading) {
 				BString state = download.second.GetString("state", "");
 				if (state != kDownloadQueued && state != kDownloadPaused)
@@ -2357,8 +2364,10 @@ CinemaWindow::MessageReceived(BMessage* message)
 				fPlayerView->SetDirect(false);
 				delete fDirectRunner;
 				fDirectRunner = NULL;
+#ifdef CINEMA_DIRECT_WINDOW
 				if (BDirectWindow::IsFullScreen())
 					BDirectWindow::SetFullScreen(false);
+#endif
 				if (getenv("CINEMA_PLAYER_DEBUG") != NULL)
 					fprintf(stderr, fDirectConnected
 						? "direct: buffer unsupported, fallback\n"
@@ -2958,7 +2967,7 @@ CinemaWindow::MessageReceived(BMessage* message)
 			break;
 
 		default:
-			BDirectWindow::MessageReceived(message);
+			CINEMA_WINDOW_BASE::MessageReceived(message);
 	}
 }
 
@@ -3013,7 +3022,11 @@ CinemaWindow::_DirectSync()
 			MoveTo(screen.LeftTop());
 			ResizeTo(screen.Width(), screen.Height());
 			SetFlags(Flags() | B_NOT_MOVABLE | B_NOT_RESIZABLE);
+#ifdef CINEMA_DIRECT_WINDOW
 			if (BDirectWindow::SetFullScreen(true) != B_OK) {
+#else
+			if (true) {
+#endif
 				fDirectActive = false;
 				fDirectFailed = true;
 				fPlayerView->SetDirect(false);
@@ -3027,8 +3040,10 @@ CinemaWindow::_DirectSync()
 			fDirectPaused = false;
 			delete fDirectRunner;
 			fDirectRunner = NULL;
+#ifdef CINEMA_DIRECT_WINDOW
 			if (BDirectWindow::IsFullScreen())
 				BDirectWindow::SetFullScreen(false);
+#endif
 			if (getenv("CINEMA_PLAYER_DEBUG") != NULL)
 				fprintf(stderr, "direct: off\n");
 		}
@@ -3068,6 +3083,7 @@ CinemaWindow::SetDirectPaused(bool paused)
 }
 
 
+#ifdef CINEMA_DIRECT_WINDOW
 void
 CinemaWindow::DirectConnected(direct_buffer_info* info)
 {
@@ -3104,6 +3120,7 @@ CinemaWindow::DirectConnected(direct_buffer_info* info)
 	BDirectWindow::DirectConnected(info);
 	PostMessage(kMsgDirectDraw);
 }
+#endif
 
 
 void
@@ -4293,6 +4310,7 @@ CinemaWindow::_SavePosition()
 void
 CinemaWindow::_ClosePlayer(bool save)
 {
+	fHelper->SetWatching(false);
 	if (!fPlayerShown)
 		return;
 	// another size of it on its way (+ or -, the processor): not wanted

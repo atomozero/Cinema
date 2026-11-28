@@ -1,4 +1,4 @@
-1	portuguese	application/x-vnd.atomozero-Cinema	3156791526
+1	portuguese	application/x-vnd.atomozero-Cinema	3628453207
 Video quality:	Settings		Qualidade do vídeo:
 Downloaded	Detail		Baixado
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		Automático pergunta uma só vez, numa placa gráfica que não conhece, se vês o vídeo. O muda-o durante um vídeo.
@@ -40,6 +40,7 @@ Podcasts	Window	the folder of the podcasts downloaded, by podcast	Podcasts
 official music video	Categories		videoclipe oficial
 The video could not be downloaded	Window		Não foi possível baixar o vídeo
 video overlay	Player		sobreposição de vídeo
+From YouTube, picture and sound apart	Player		Do YouTube, imagem e som separados
 MediaPlayer could not be started: %error%	Window		Não foi possível abrir o MediaPlayer: %error%
 Remove from favorites	Grid		Remover dos favoritos
 Downloaded	Categories		Baixados

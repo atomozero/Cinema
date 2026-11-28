@@ -1,4 +1,4 @@
-1	ukrainian	application/x-vnd.atomozero-Cinema	3156791526
+1	ukrainian	application/x-vnd.atomozero-Cinema	3628453207
 Video quality:	Settings		Якість відео:
 Downloaded	Detail		Завантажено
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		Автоматично: один раз запитує на незнайомій відеокарті, чи видно відео. O перемикає його під час відео.
@@ -40,6 +40,7 @@ Podcasts	Window	the folder of the podcasts downloaded, by podcast	Подкаст
 official music video	Categories		офіційний кліп
 The video could not be downloaded	Window		Не вдалося завантажити відео
 video overlay	Player		відеооверлей
+From YouTube, picture and sound apart	Player		З YouTube, зображення і звук окремо
 MediaPlayer could not be started: %error%	Window		Не вдалося запустити MediaPlayer: %error%
 Remove from favorites	Grid		Прибрати з обраного
 Downloaded	Categories		Завантажені

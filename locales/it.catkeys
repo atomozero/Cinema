@@ -1,4 +1,4 @@
-1	italian	application/x-vnd.atomozero-Cinema	3156791526
+1	italian	application/x-vnd.atomozero-Cinema	3628453207
 Video quality:	Settings		Qualità video:
 Downloaded	Detail		Scaricato
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		Automatico chiede una volta sola, su una scheda grafica che non conosce, se vedi il video. O lo cambia durante un video.
@@ -40,6 +40,7 @@ Podcasts	Window	the folder of the podcasts downloaded, by podcast	Podcast
 official music video	Categories		video musicale ufficiale
 The video could not be downloaded	Window		Non è stato possibile scaricare il video
 video overlay	Player		overlay video
+From YouTube, picture and sound apart	Player		Da YouTube, immagine e suono separati
 MediaPlayer could not be started: %error%	Window		Non riesco ad aprire MediaPlayer: %error%
 Remove from favorites	Grid		Togli dai preferiti
 Downloaded	Categories		Scaricati

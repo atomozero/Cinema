@@ -1,4 +1,4 @@
-1	korean	application/x-vnd.atomozero-Cinema	3156791526
+1	korean	application/x-vnd.atomozero-Cinema	3628453207
 Video quality:	Settings		동영상 화질:
 Downloaded	Detail		다운로드됨
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		자동은 모르는 그래픽 카드에서 동영상이 보이는지 한 번만 묻습니다. 재생 중에 O로 바꿀 수 있습니다.
@@ -40,6 +40,7 @@ Podcasts	Window	the folder of the podcasts downloaded, by podcast	팟캐스트
 official music video	Categories		공식 뮤직비디오
 The video could not be downloaded	Window		동영상을 다운로드할 수 없습니다
 video overlay	Player		비디오 오버레이
+From YouTube, picture and sound apart	Player		YouTube에서, 영상과 소리 따로
 MediaPlayer could not be started: %error%	Window		MediaPlayer를 시작할 수 없습니다: %error%
 Remove from favorites	Grid		즐겨찾기에서 제거
 Downloaded	Categories		다운로드한 동영상

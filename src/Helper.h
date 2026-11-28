@@ -89,6 +89,7 @@ public:
 			void				Rest();
 			bigtime_t			Quiet() const;
 									// since Cinema last asked something
+			void				SetWatching(bool watching);
 			void				SetLanguages();
 									// the languages the system prefers
 									// now, changed in its preferences
