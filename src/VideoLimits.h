@@ -34,10 +34,12 @@ VideoHeightLimit()
 		if (screenHeight > 0 && fits < limit)
 			limit = fits;
 	}
+	// CINEMA_MAX_HEIGHT: the highest size, for a test, above the screen too
+	// (a monitor the screen size does not tell, what a size costs)
 	const char* wanted = getenv("CINEMA_MAX_HEIGHT");
 	if (wanted != NULL) {
 		int32 height = atoi(wanted);
-		if (height > 0 && height < limit)
+		if (height > 0)
 			limit = height;
 	}
 	return limit;

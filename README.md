@@ -241,7 +241,7 @@ the downloads are named in it.
 Variables of the environment that change Cinema for a test, none needed in
 use: `CINEMA_PLAYER_DEBUG=1` and `CINEMA_LIVE_DEBUG=1` write what the player
 does to the standard error; `CINEMA_VIDEO_HEIGHT=720` asks for that size for
-this run; `CINEMA_MAX_HEIGHT` lowers the highest one; `CINEMA_FORCE_STRUGGLE=1`
+this run; `CINEMA_MAX_HEIGHT` sets the highest one, above the screen too; `CINEMA_FORCE_STRUGGLE=1`
 behaves as if the processor could not keep up, 20 s in; `CINEMA_ASK_OVERLAY=1`
 asks whether the video shows on any graphics card; `CINEMA_NO_OVERLAY`,
 `CINEMA_OVERLAY_FILTER`, `CINEMA_DIRECT`, `CINEMA_HWACCEL`, `CINEMA_MEDIA_KIT`
