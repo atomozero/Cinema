@@ -5,6 +5,7 @@
 
 
 #include "ChunkedHttp.h"
+#include "Timing.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,6 +14,10 @@
 extern "C" {
 #include <libavutil/mem.h>
 }
+
+
+static const int64_t kSkipAhead = 512 * 1024;
+	// read past rather than asked again, at most
 
 
 // a piece: the time of several seconds of a 1080p video, and few new
@@ -88,6 +93,11 @@ ChunkedHttp::_Open()
 		fPiece = NULL;
 		return status;
 	}
+	{
+		char where[64];
+		snprintf(where, sizeof(where), "%p at %lld", this, (long long)fPosition);
+		TimingMark("range opened", where);
+	}
 	if (fSize < 0) {
 		// the whole length, from the range the server answered
 		int64_t size = avio_size(fPiece);
@@ -155,10 +165,18 @@ ChunkedHttp::_Seek(void* opaque, int64_t offset, int whence)
 	if (position < 0)
 		return AVERROR(EINVAL);
 	if (position != self->fPosition) {
+		{
+			char where[96];
+			snprintf(where, sizeof(where), "%p %lld -> %lld", self,
+				(long long)self->fPosition, (long long)position);
+			TimingMark("seek", where);
+		}
 		// a short way on in the range being read: read past rather than
 		// asked again
 		int64_t ahead = position - self->fPosition;
-		if (self->fPiece != NULL && ahead > 0 && ahead < 64 * 1024
+		// up to half a megabyte: a new connection's TLS takes longer than
+		// that much of a range already coming, on a slow processor most
+		if (self->fPiece != NULL && ahead > 0 && ahead < kSkipAhead
 				&& position < self->fPieceEnd) {
 			uint8_t skip[4096];
 			while (self->fPosition < position) {

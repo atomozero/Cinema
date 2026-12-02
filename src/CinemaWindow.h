@@ -180,8 +180,9 @@ private:
 			int32				_Followed(const MediaItem& item) const;
 			void				_SetChannelHeader(const char* name,
 									const char* id, const char* provider);
-			void				_Find(const BString& id);
+			void				_Find(const BString& id, bool ahead = false);
 			void				_PrefetchWanted();
+			void				_WarmHost(const BString& url);
 			void				_Play(const char* url, const char* title,
 									const char* id = NULL);
 			void				_SetFullScreen(bool fullScreen);
@@ -239,6 +240,7 @@ private:
 
 			std::map<BString, Stream> fStreams;	// the files found, by id
 			std::set<BString>	fFinding;		// asked to the helper
+			std::set<BString>	fFindingAhead;	// of those, before a click
 			BString				fWaiting;		// clicked, not found yet
 			BString				fWaitingTitle;
 			BString				fRetried;	// found again after a failure
@@ -264,6 +266,9 @@ private:
 			bigtime_t			fHelperRestarted = 0;
 			BString				fWanted;		// chosen: worth finding
 			BMessageRunner*		fPrefetchRunner;
+			bigtime_t			fHomeHeldSince = 0;	// for a video opening
+			bigtime_t			fVideoStarted = 0;	// its player asked
+			bool				fHomeGoOnAsked = false;
 			bool				fFullScreen;
 			bool				fDirectActive;
 			bool				fDirectFailed;

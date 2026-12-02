@@ -26,6 +26,9 @@ public:
 								~ChunkedHttp();
 
 			AVIOContext*		Context() const { return fContext; }
+			void				SetInterrupt(const AVIOInterruptCB& interrupt)
+									{ fInterrupt = interrupt; }
+									// for the ranges asked from now on
 
 private:
 	static	int					_Read(void* opaque, uint8_t* buffer, int size);

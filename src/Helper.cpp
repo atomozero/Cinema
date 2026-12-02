@@ -263,7 +263,7 @@ Helper::Details(const char* provider, const char* id, const char* kind)
 
 
 void
-Helper::Find(const char* id, const char* provider)
+Helper::Find(const char* id, const char* provider, bool ahead)
 {
 	Json request = Json::MakeObject();
 	request.Set("type", "find");
@@ -273,6 +273,9 @@ Helper::Find(const char* id, const char* provider)
 	request.Set("height", (int)fHeight);
 	// what the screen and the processor allow, for "Automatic" too
 	request.Set("limit", (int)VideoHeightLimit());
+	// looked for before it is clicked: only the quick ways
+	if (ahead)
+		request.Set("ahead", true);
 	_Send(request);
 }
 

@@ -27,6 +27,7 @@ private:
 	static	int32				_Thread(void* data);
 			void				_Run();
 			bool				_Open(BJoystick& joystick);
+			void				_Rest(bigtime_t delay);
 			void				_SendKey(uint32 key);
 			void				_SendFunctionKey(uint32 key);
 

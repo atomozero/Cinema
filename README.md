@@ -104,7 +104,10 @@ paused ones too, are there again when Cinema starts, and go on from where they
 were; a torrent asked for on the screen starts at once. Without
 `aria2c`, Cinema offers to install it on x86. Use it for
 what you may share, such as the films of the Blender Foundation or the torrents
-of the Internet Archive. The video servers of the home network (DLNA, as a
+of the Internet Archive. With `aria2c` installed, **Torrent** in the menu next
+to the search field looks for videos that may be shared, as torrents: those
+of the Internet Archive and of PeerTube whose licence is said (public domain
+or Creative Commons), the film itself downloaded and played while it comes. The video servers of the home network (DLNA, as a
 FRITZ!Box, a NAS, or Jellyfin and Plex with DLNA on) are found by themselves:
 a **Home network** tab, added the first time one answers, shows them, and their
 folders and videos, played from the server as they are, or downloaded from
@@ -162,7 +165,7 @@ x86_64, for 32-bit x86 (`x86_gcc2`, built for the gcc 13 side of the hybrid)
 and for 32-bit ARM (ARMv7 with VFPv3-D16, such as the AC100):
 
 ```sh
-pkgman install cinema-1.6.6-1-x86_64.hpkg
+pkgman install cinema-1.6.7-1-x86_64.hpkg
 ```
 
 On x86_64 and 32-bit x86, pkgman brings Python, the yt-dlp module and FFmpeg

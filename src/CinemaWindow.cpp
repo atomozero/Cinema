@@ -30,6 +30,8 @@
 
 #include <algorithm>
 #include <thread>
+#include <netdb.h>
+#include <string>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,6 +65,7 @@
 #include "PlayerView.h"
 #include "MenuButton.h"
 #include "Positions.h"
+#include "PreOpen.h"
 #include "SettingsWindow.h"
 #include "DownloadState.h"
 #include "Messages.h"
@@ -85,6 +88,8 @@ static const char* kMediaPlayer = "application/x-vnd.Haiku-MediaPlayer";
 static const int32 kResultCount = 24;
 static const bigtime_t kPrefetchDelay = 1200000;
 	// the time a video stays chosen before its file is looked for
+static const bigtime_t kHoverPrefetchDelay = 500000;
+	// the mouse resting on one: shorter, as a click comes sooner after it
 static const bigtime_t kStreamLifetime = 3LL * 60 * 60 * 1000000;
 	// YouTube's addresses expire after about six hours
 
@@ -272,6 +277,7 @@ CinemaWindow::~CinemaWindow()
 	}
 	delete fPlayer;
 	delete fHelper;
+	TimingMark("quit: helper gone");
 }
 
 
@@ -332,9 +338,11 @@ CinemaWindow::DispatchMessage(BMessage* message, BHandler* handler)
 bool
 CinemaWindow::QuitRequested()
 {
+	TimingMark("quit asked");
 	fGamepad->Stop();
 	// where it was left, and no more sound
 	_ClosePlayer();
+	TimingMark("quit: player closed");
 	// no picture made once the application is gone; curl, which it may be
 	// waiting for, is not waited for
 	fWorker->Stop();
@@ -1345,7 +1353,14 @@ CinemaWindow::_LoadHome()
 	else
 		fHome->SetShelves(shelves);
 	fHomeLoaded = true;
-	_StartHomeRequests();
+	// after the messages already come: a video Cinema was opened with
+	// is asked first
+	if (!fHomeGoOnAsked) {
+		fHomeGoOnAsked = true;
+		BMessage goOn(kMsgHomeGoOn);
+		goOn.AddBool("first", true);
+		PostMessage(&goOn);
+	}
 }
 
 
@@ -1356,6 +1371,29 @@ void
 CinemaWindow::_StartHomeRequests()
 {
 	static const int32 kAtOnce = 2;
+	// a video being found or opened goes first: on a slow machine the
+	// searches of the shelves, their answers and pictures took the
+	// processor it needed, three times as long to play (Cinema opened
+	// with an address); not for long, though
+	static const bigtime_t kVideoFirst = 3000000;
+	static const bigtime_t kMostHeld = 10000000;
+	bigtime_t now = system_time();
+	bool opening = !fWaiting.IsEmpty() || now - fVideoStarted < kVideoFirst;
+	if (opening && !fHomeQueue.empty()) {
+		if (fHomeHeldSince == 0)
+			fHomeHeldSince = now;
+		if (now - fHomeHeldSince < kMostHeld) {
+			if (!fHomeGoOnAsked) {
+				fHomeGoOnAsked = true;
+				BMessage goOn(kMsgHomeGoOn);
+				BMessageRunner::StartSending(BMessenger(this), &goOn, 500000,
+					1);
+			}
+			return;
+		}
+	}
+	if (!opening)
+		fHomeHeldSince = 0;
 	while ((int32)fHomeRunning.size() < kAtOnce && !fHomeQueue.empty()) {
 		HomeRequest request = fHomeQueue.front();
 		fHomeQueue.pop_front();
@@ -1469,6 +1507,15 @@ CinemaWindow::_ShowDetails(BMessage* message)
 	fDetail->MakeFocus(true);
 	fHelper->Details(item.provider.String(), item.id.String(),
 		item.kind.String());
+
+	// its page open, it is likely played next: its file looked for now
+	if (!item.downloaded && item.path.IsEmpty() && item.kind != "channel"
+		&& !_ShowingDownloads()) {
+		fWanted = item.id;
+		delete fPrefetchRunner;
+		fPrefetchRunner = NULL;
+		_PrefetchWanted();
+	}
 }
 
 
@@ -1562,13 +1609,50 @@ CinemaWindow::_Ready(const BString& id) const
 
 
 void
-CinemaWindow::_Find(const BString& id)
+CinemaWindow::_Find(const BString& id, bool ahead)
 {
 	if (fFinding.count(id) != 0)
 		return;
 	fFinding.insert(id);
+	if (ahead)
+		fFindingAhead.insert(id);
 	TimingMark("find", id.String());
-	fHelper->Find(id.String(), _ProviderOf(id).String());
+	fHelper->Find(id.String(), _ProviderOf(id).String(), ahead);
+}
+
+
+/*!	The server of an address (of the picture of a pair: the first one in
+	it) looked up in a thread of its own, for the lookups of this process
+	to find it known.
+*/
+void
+CinemaWindow::_WarmHost(const BString& url)
+{
+	int32 scheme = url.FindFirst("://");
+	if (scheme < 0)
+		return;
+	BString host;
+	url.CopyInto(host, scheme + 3, url.Length() - scheme - 3);
+	int32 end = host.FindFirst('/');
+	if (end >= 0)
+		host.Truncate(end);
+	int32 colon = host.FindFirst(':');
+	if (colon >= 0)
+		host.Truncate(colon);
+	if (host.IsEmpty() || host == "localhost" || host.ByteAt(0) == '[')
+		return;
+	std::string name(host.String());
+	try {
+		std::thread([name]() {
+			struct addrinfo hints = {};
+			hints.ai_socktype = SOCK_STREAM;
+			struct addrinfo* found = NULL;
+			if (getaddrinfo(name.c_str(), NULL, &hints, &found) == 0
+				&& found != NULL)
+				freeaddrinfo(found);
+		}).detach();
+	} catch (...) {
+	}
 }
 
 
@@ -1578,10 +1662,12 @@ CinemaWindow::_Find(const BString& id)
 void
 CinemaWindow::_PrefetchWanted()
 {
+	// not a torrent: it is found only once it downloads, which a look at
+	// it does not start
 	if (fWanted.IsEmpty() || _Ready(fWanted) || !fFinding.empty()
-		|| fDownloaded.count(fWanted) > 0)
+		|| fDownloaded.count(fWanted) > 0 || _ProviderOf(fWanted) == "torrent")
 		return;
-	_Find(fWanted);
+	_Find(fWanted, true);
 }
 
 
@@ -2040,6 +2126,16 @@ CinemaWindow::MessageReceived(BMessage* message)
 		case kMsgProviders:
 			_SetProviders(message);
 			break;
+		case kMsgHomeGoOn:
+			// the first: once more, behind what came while the window was
+			// made (the video of the command line comes then)
+			if (message->GetBool("first", false)) {
+				PostMessage(kMsgHomeGoOn);
+				break;
+			}
+			fHomeGoOnAsked = false;
+			_StartHomeRequests();
+			break;
 		case kMsgResults:
 		{
 			int32 generation = message->GetInt32("generation", -1);
@@ -2114,7 +2210,8 @@ CinemaWindow::MessageReceived(BMessage* message)
 			fWanted = message->GetString("id", "");
 			delete fPrefetchRunner;
 			fPrefetchRunner = new BMessageRunner(BMessenger(this),
-				new BMessage(kMsgPrefetch), kPrefetchDelay, 1);
+				new BMessage(kMsgPrefetch), message->GetBool("hover", false)
+					? kHoverPrefetchDelay : kPrefetchDelay, 1);
 			break;
 		case kMsgPrefetch:
 			_PrefetchWanted();
@@ -2769,8 +2866,17 @@ CinemaWindow::MessageReceived(BMessage* message)
 			}
 			// a torrent plays from its download: going, to be found
 			if (strcmp(message->GetString("provider", ""), "torrent") == 0
-				|| _ProviderOf(id) == "torrent")
+				|| _ProviderOf(id) == "torrent") {
+				// one found by a search: among the downloads first, as a
+				// magnet link given to Cinema is
+				if (fDownloading.count(id) == 0) {
+					BMessage download(*message);
+					download.what = kMsgDownload;
+					download.SetString("provider", "torrent");
+					_Download(&download);
+				}
 				_StartDownloadNow(id);
+			}
 			fWaiting = id;
 			fWaitingTitle = title;
 			fGrid->SetBusy(title.String());
@@ -2805,6 +2911,7 @@ CinemaWindow::MessageReceived(BMessage* message)
 		{
 			BString id = message->GetString("id", "");
 			fFinding.erase(id);
+			fFindingAhead.erase(id);
 			// the next videos at the size of the settings again
 			if (id == fLowered) {
 				fHelper->SetHeight(fSettings.videoHeight);
@@ -2812,10 +2919,19 @@ CinemaWindow::MessageReceived(BMessage* message)
 			}
 			Stream stream = { message->GetString("url", ""), system_time() };
 			fStreams[id] = stream;
+			// found ahead: the name of its server looked up now, which
+			// this process then keeps, rather than after the click; and
+			// the picture and sound of YouTube's opened, if nothing plays
+			if (id != fWaiting) {
+				_WarmHost(stream.url);
+				if (!fPlayerShown && fSettings.playInCinema)
+					PreOpen::Start(stream.url);
+			}
 			if (id == fWaiting) {
 				fWaiting = "";
 				fGrid->SetBusy(NULL);
 				fHome->ClearBusy();
+				fVideoStarted = system_time();
 				_Play(stream.url.String(), fWaitingTitle.String(),
 					id.String());
 				// the size asked for could not be had: said, for a while
@@ -2832,6 +2948,12 @@ CinemaWindow::MessageReceived(BMessage* message)
 		{
 			BString id = message->GetString("id", "");
 			fFinding.erase(id);
+			// looked for ahead in the quick ways only, and clicked since:
+			// in all of them now
+			if (fFindingAhead.erase(id) > 0 && id == fWaiting) {
+				_Find(id);
+				break;
+			}
 			if (id == fLowered) {
 				fHelper->SetHeight(fSettings.videoHeight);
 				fPlayerView->SetNotice(NULL);

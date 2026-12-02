@@ -105,6 +105,18 @@ Gamepad::Stop()
 }
 
 
+/*!	A pause, cut short by Stop(): one of a second, without a gamepad, held
+	Cinema's quit for as long.
+*/
+void
+Gamepad::_Rest(bigtime_t delay)
+{
+	bigtime_t end = system_time() + delay;
+	while (!fQuit && system_time() < end)
+		snooze(kPollInterval);
+}
+
+
 int32
 Gamepad::_Thread(void* data)
 {
@@ -176,7 +188,7 @@ Gamepad::_Run()
 	while (!fQuit) {
 		if (!opened) {
 			if (!_Open(joystick)) {
-				snooze(kRetryDelay);
+				_Rest(kRetryDelay);
 				continue;
 			}
 			int32 axisCount = joystick.CountAxes();
@@ -200,7 +212,7 @@ Gamepad::_Run()
 			opened = false;
 			direction = 0;
 			previousButtons = 0;
-			snooze(kRetryDelay);
+			_Rest(kRetryDelay);
 			continue;
 		}
 

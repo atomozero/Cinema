@@ -248,5 +248,6 @@ main()
 	TimingMark("start");
 	App app;
 	app.Run();
+	TimingMark("quit: application ended");
 	return 0;
 }

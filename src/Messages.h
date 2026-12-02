@@ -59,6 +59,7 @@ enum {
 									// "progress"
 	kMsgCloseDetails	= 'dtcl',
 	kMsgPrefetch		= 'pref',	// "id"
+	kMsgHomeGoOn		= 'hmgo',	// the shelves held for a video, asked
 	kMsgCategory		= 'catg',	// "index"
 	kMsgChannel			= 'chan',	// "channel", "channel id"
 	kMsgAddChannel		= 'addc',	// the channel shown, to the tabs

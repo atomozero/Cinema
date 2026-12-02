@@ -15,6 +15,7 @@
 
 #include "Timing.h"
 #include "Player.h"
+#include "PreOpen.h"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -77,6 +78,8 @@ static const size_t kMaxReadPackets = 1500;
 	// read ahead of the playing, about fifteen seconds
 static const int64 kSettling = 3000000;
 	// the first pictures are often late, while everything starts
+static const int64 kMostResumeBack = 20000000;
+	// a video taken up again from its key frame before, if no further back
 
 
 int
@@ -372,9 +375,39 @@ Player::_OpenLive()
 	// the server said no: an address that expired, or was given to another
 	// network, which the Media Kit would not open either
 	bool refused = false;
-	// a pair of YouTube: its picture read in ranges (ChunkedHttp)
-	if (fPair)
+	// a pair of YouTube: its picture read in ranges (ChunkedHttp), its
+	// sound opened at the same time in a thread of its own: each is a
+	// connection and a look into the file, which one after the other
+	// took two seconds on the AC100
+	AVFormatContext* pairSound = NULL;
+	std::thread soundOpener;
+	TimingMark("player opening");
+	if (fPair) {
+		try {
+			soundOpener = std::thread([this, &pairSound]() {
+				pairSound = _LiveOpenSound();
+				TimingMark("sound opened");
+			});
+		} catch (...) {
+			// no thread for it: opened after the picture, as before
+		}
 		format = _LiveOpenChunked(fPairVideo, &fPairVideoIO);
+		TimingMark("picture opened");
+		if (soundOpener.joinable())
+			soundOpener.join();
+		else if (format != NULL && !fQuit)
+			pairSound = _LiveOpenSound();
+		// another video's files opened ahead: not wanted now
+		PreOpen::Drop();
+		if (format == NULL || fQuit) {
+			if (pairSound != NULL)
+				avformat_close_input(&pairSound);
+			delete fPairAudioIO;
+			fPairAudioIO = NULL;
+			PreOpen::Release(fPairAudioGate);
+			fPairAudioGate = NULL;
+		}
+	}
 	for (int attempt = 0; !fPair && attempt < 2 && format == NULL && !fQuit
 			&& !refused; attempt++) {
 		format = avformat_alloc_context();
@@ -462,7 +495,7 @@ Player::_OpenLive()
 	// a pair: the sound from its own file, opened as the picture's was
 	AVFormatContext* soundFormat = format;
 	if (fPair) {
-		fLiveSoundFormat = _LiveOpenSound();
+		fLiveSoundFormat = pairSound;
 		if (fLiveSoundFormat == NULL) {
 			if (getenv("CINEMA_PLAYER_DEBUG") != NULL)
 				fprintf(stderr, "player: ffmpeg could not open the sound\n");
@@ -639,15 +672,27 @@ Player::_OpenLive()
 			fLiveBase = start;
 			fLiveSoundEnd = start + fStartAt;
 			if (fStartAt > 0) {
-				// from the key frame before, what comes before is not played;
-				// the sound of a pair sought to the same time in its file
-				if (fLiveSoundFormat != NULL)
-					av_seek_frame(fLiveSoundFormat, -1, start + fStartAt,
-						AVSEEK_FLAG_BACKWARD);
-				if (av_seek_frame(format, -1, start + fStartAt,
-						AVSEEK_FLAG_BACKWARD) >= 0)
-					fLiveSkipBefore = start + fStartAt;
-				else {
+				int64 target = start + fStartAt;
+				if (av_seek_frame(format, -1, target,
+						AVSEEK_FLAG_BACKWARD) >= 0) {
+					// played from the key frame before, not from the very
+					// time: what lies between was decoded in the dark, which
+					// on a slow processor took longer than the seconds it
+					// gives back (11 s of pictures for one resumed video)
+					int64 key = _LiveKeyBefore(format, target);
+					if (key != AV_NOPTS_VALUE && key <= target
+						&& target - key <= kMostResumeBack) {
+						fStartAt = key - start;
+						fClockBase = fPausedClock = fStartAt;
+						fLiveSoundEnd = key;
+						target = key;
+					} else
+						fLiveSkipBefore = target;
+					// the sound of a pair sought to the same time in its file
+					if (fLiveSoundFormat != NULL)
+						av_seek_frame(fLiveSoundFormat, -1, target,
+							AVSEEK_FLAG_BACKWARD);
+				} else {
 					// it cannot be moved in: from the start, rather than
 					// decoding all that comes before in the dark
 					fClockBase = fPausedClock = 0;
@@ -719,8 +764,35 @@ Player::_CloseLive()
 	fPairVideoIO = NULL;
 	delete fPairAudioIO;
 	fPairAudioIO = NULL;
+	// what stopped the reads of files opened ahead: with them
+	PreOpen::Release(fPairVideoGate);
+	fPairVideoGate = NULL;
+	PreOpen::Release(fPairAudioGate);
+	fPairAudioGate = NULL;
 	fLiveVideoIndex = fLiveAudioIndex = -1;
 	fLivePcm.clear();
+}
+
+
+/*!	The time (AV_TIME_BASE, as the format's) of the key frame of the
+	picture at or before time, once the format was sought there; or
+	AV_NOPTS_VALUE when its index does not say.
+*/
+int64
+Player::_LiveKeyBefore(AVFormatContext* format, int64 time)
+{
+	if (fLiveVideoIndex < 0 || fLiveVideoIndex >= (int)format->nb_streams)
+		return AV_NOPTS_VALUE;
+	AVStream* stream = format->streams[fLiveVideoIndex];
+	int64 at = av_rescale_q(time, AV_TIME_BASE_Q, stream->time_base);
+	int index = av_index_search_timestamp(stream, at, AVSEEK_FLAG_BACKWARD);
+	if (index < 0)
+		return AV_NOPTS_VALUE;
+	const AVIndexEntry* entry = avformat_index_get_entry(stream, index);
+	if (entry == NULL || (entry->flags & AVINDEX_KEYFRAME) == 0
+		|| entry->timestamp == AV_NOPTS_VALUE)
+		return AV_NOPTS_VALUE;
+	return av_rescale_q(entry->timestamp, stream->time_base, AV_TIME_BASE_Q);
 }
 
 
@@ -741,39 +813,19 @@ AVFormatContext*
 Player::_LiveOpenChunked(const BString& url, ChunkedHttp** io)
 {
 	*io = NULL;
+	AVIOInterruptCB interrupt = { &_LiveInterrupt, this };
+	// opened ahead, before the click: as it is, or once it is
+	AVFormatContext* file = NULL;
+	PreOpen::Gate* gate = NULL;
+	if (PreOpen::Take(url, interrupt, &file, io, &gate)) {
+		(io == &fPairAudioIO ? fPairAudioGate : fPairVideoGate) = gate;
+		return file;
+	}
 	// its server looked up first, giving up when the video is closed
 	if (!_LiveHostKnown(url))
 		return NULL;
-	AVIOInterruptCB interrupt = { &_LiveInterrupt, this };
-	for (int attempt = 0; attempt < 2 && !fQuit; attempt++) {
-		ChunkedHttp* reader = new(std::nothrow) ChunkedHttp(url.String(),
-			fPairAgent.String(), fPairHeaders.String(), interrupt);
-		if (reader == NULL || reader->Context() == NULL) {
-			delete reader;
-			return NULL;
-		}
-		AVFormatContext* file = avformat_alloc_context();
-		if (file == NULL) {
-			delete reader;
-			return NULL;
-		}
-		file->pb = reader->Context();
-		file->flags |= AVFMT_FLAG_CUSTOM_IO;
-		file->interrupt_callback = interrupt;
-		// the context is freed by a failure, not what reads it
-		if (avformat_open_input(&file, "", NULL, NULL) < 0) {
-			delete reader;
-			continue;
-		}
-		if (avformat_find_stream_info(file, NULL) < 0) {
-			avformat_close_input(&file);
-			delete reader;
-			continue;
-		}
-		*io = reader;
-		return file;
-	}
-	return NULL;
+	TimingMark("host known");
+	return PreOpen::OpenChunked(url, fPairAgent, fPairHeaders, interrupt, io);
 }
 
 

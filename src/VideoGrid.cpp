@@ -1167,8 +1167,17 @@ VideoGrid::MouseMoved(BPoint where, uint32 transit,
 	if (fHover >= 0)
 		Invalidate(_TileFrame(fHover));
 	fHover = index;
-	if (fHover >= 0)
+	if (fHover >= 0) {
 		Invalidate(_TileFrame(fHover));
+		// what the mouse rests on is looked for ahead, as what the keys
+		// choose: the click then plays it at once
+		if (fHover < (int32)fVideos.size()) {
+			BMessage hovered(kMsgSelected);
+			hovered.AddString("id", fVideos[fHover].id);
+			hovered.AddBool("hover", true);
+			Window()->PostMessage(&hovered);
+		}
+	}
 }
 
 

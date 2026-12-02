@@ -51,7 +51,8 @@ public:
 			void				Details(const char* provider, const char* id,
 									const char* kind);
 			void				Find(const char* id,
-									const char* provider = NULL);
+									const char* provider = NULL,
+									bool ahead = false);
 			void				Subtitles(const char* id,
 									const char* provider = NULL,
 									const char* kind = NULL);

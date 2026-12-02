@@ -74,6 +74,7 @@ struct PlayerStatistics {
 
 
 class ChunkedHttp;
+namespace PreOpen { struct Gate; }
 
 class Player {
 public:
@@ -181,6 +182,8 @@ private:
 			void				_FreeClock();
 			bool				_LiveReviveSound(int64 micros);
 			AVFormatContext*	_LiveOpenSound();
+			int64				_LiveKeyBefore(AVFormatContext* format,
+									int64 time);
 			AVFormatContext*	_LiveOpenChunked(const BString& url,
 									ChunkedHttp** io);
 			void				_Failed();
@@ -226,6 +229,8 @@ private:
 			BString				fPairHeaders;	// "Name: value\r\n"...
 			ChunkedHttp*		fPairVideoIO = NULL;
 			ChunkedHttp*		fPairAudioIO = NULL;
+			PreOpen::Gate*		fPairVideoGate = NULL;	// of a file opened
+			PreOpen::Gate*		fPairAudioGate = NULL;	// ahead, if taken
 			std::atomic<bigtime_t> fFirstTime;	// of the stream, or -1
 			// the time of the pictures, counted from where the video starts or
 			// was sought to: the ffmpeg add-on gives start_time in the time

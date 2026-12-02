@@ -84,20 +84,35 @@
 # Each request runs on its own thread, so a search does not wait for a video.
 # Searches are kept for a few hours in the folder given as argument.
 
-import hashlib
-import html
+import importlib
 import json
 import os
 import platform
 import re
-import shutil
 import socket
-import subprocess
 import sys
 import threading
 import time
 import urllib.parse
-import urllib.request
+
+
+class Later:
+	"""A module imported the first time it is used, not when the helper
+	starts: on a slow machine these took half a second before the first
+	answer, and a video found through YouTube's API needs none of them."""
+
+	def __init__(self, name):
+		self._name = name
+
+	def __getattr__(self, attribute):
+		return getattr(importlib.import_module(self._name), attribute)
+
+
+hashlib = Later("hashlib")
+html = Later("html")
+shutil = Later("shutil")
+subprocess = Later("subprocess")
+urlrequest = Later("urllib.request")
 
 
 def unpacked_yt_dlp(archive):
@@ -426,6 +441,14 @@ def answer(message):
 			pass
 
 
+def as_float(value, default=0.0):
+	"""A number of seconds or such as written by a server, or default."""
+	try:
+		return float(value)
+	except (TypeError, ValueError):
+		return default
+
+
 def as_int(value, fallback):
 	try:
 		return int(value)
@@ -648,9 +671,9 @@ def stream_works(url):
 	"""Whether YouTube still sends the file of an address: its first byte,
 	in less than a second, where finding the video again takes several."""
 	try:
-		request = urllib.request.Request(web_only(url),
+		request = urlrequest.Request(web_only(url),
 			headers={"Range": "bytes=0-0"})
-		with urllib.request.urlopen(request, timeout=8) as response:
+		with urlrequest.urlopen(request, timeout=8) as response:
 			return response.status in (200, 206)
 	except Exception:
 		return False
@@ -801,11 +824,86 @@ def http_get(url, headers=None, data=None, timeout=30,
 	the memory), with the User-Agent of Cinema unless headers name another;
 	with final, also the address it was in the end. data makes it a POST.
 	Raises as urlopen does."""
-	request = urllib.request.Request(web_only(url), data=data,
+	request = urlrequest.Request(web_only(url), data=data,
 		headers=dict({"User-Agent": USER_AGENT}, **(headers or {})))
-	with urllib.request.urlopen(request, timeout=timeout) as response:
+	with urlrequest.urlopen(request, timeout=timeout) as response:
 		body = response.read(limit)
 		return (body, response.geturl()) if final else body
+
+
+class KeptConnection:
+	"""One HTTPS connection to a host, kept open between requests: a video
+	of YouTube asked through it waits for its answer only, not for a new
+	connection and its TLS (0.4 s of a slow processor, a second the first
+	time), and its answer comes compressed. Made again when the server
+	closed it; one request at a time."""
+
+	def __init__(self, host):
+		self.host = host
+		self.lock = threading.Lock()
+		self.connection = None
+
+	def _connect(self, timeout):
+		import http.client
+		connection = http.client.HTTPSConnection(self.host, timeout=timeout)
+		connection.connect()
+		return connection
+
+	def _drop(self):
+		if self.connection is not None:
+			try:
+				self.connection.close()
+			except Exception:
+				pass
+		self.connection = None
+
+	def warm(self):
+		"""Connected ahead, while nothing is asked."""
+		with self.lock:
+			if self.connection is None:
+				self.connection = self._connect(15)
+
+	def request(self, method, path, headers=None, data=None, timeout=20,
+			limit=20 * 1024 * 1024):
+		"""The body of the answer, as http_get gives it; raises OSError
+		for an error of HTTP or of the network."""
+		import http.client
+		headers = dict(headers or {})
+		headers.setdefault("User-Agent", USER_AGENT)
+		headers["Accept-Encoding"] = "gzip"
+		with self.lock:
+			for attempt in range(2):
+				fresh = self.connection is None
+				try:
+					if fresh:
+						self.connection = self._connect(timeout)
+					self.connection.sock.settimeout(timeout)
+					self.connection.request(method, path, body=data,
+						headers=headers)
+					response = self.connection.getresponse()
+					body = response.read(limit)
+					if not response.isclosed():
+						# longer than wanted: not left half read
+						self._drop()
+					elif response.will_close:
+						self._drop()
+				except (http.client.HTTPException, OSError) as error:
+					self._drop()
+					# a connection kept too long, closed by the server:
+					# once more on a new one
+					if fresh or attempt:
+						raise OSError(str(error)) from error
+					continue
+				if response.getheader("Content-Encoding", "") == "gzip":
+					import zlib
+					try:
+						body = zlib.decompress(body, 16 + zlib.MAX_WBITS)
+					except zlib.error as error:
+						raise OSError(str(error)) from error
+				if response.status >= 400:
+					raise OSError("HTTP %d" % response.status)
+				return body
+		raise OSError("no answer")
 
 
 def http_json(url, query=None):
@@ -879,9 +977,9 @@ def http_download(url, path, size=0, progress=None):
 	headers = {"User-Agent": USER_AGENT}
 	if have:
 		headers["Range"] = "bytes=%d-" % have
-	request = urllib.request.Request(web_only(url), headers=headers)
+	request = urlrequest.Request(web_only(url), headers=headers)
 	try:
-		with urllib.request.urlopen(request, timeout=60) as response:
+		with urlrequest.urlopen(request, timeout=60) as response:
 			# the rest, or (the server not giving parts) all again
 			if have and response.status != 206:
 				have = 0
@@ -1851,6 +1949,15 @@ class YouTubeApi:
 		self.visitor = (0, "")
 		# the last answers, for the subtitles of the video just found
 		self.answers = {}
+		self.site = KeptConnection("www.youtube.com")
+		self.used = 0.0
+
+	def warm(self):
+		"""What the first video asks with, made ready while nothing is
+		played: the client, the visitor, the connection."""
+		self.context()
+		self.visitor_id()
+		self.site.warm()
 
 	def context(self):
 		"""The client of visionOS as yt-dlp describes it, else CLIENT."""
@@ -1896,7 +2003,7 @@ class YouTubeApi:
 		if visitor and time.time() - when < self.VISITOR_TIME:
 			return visitor
 		client, number = self.context()
-		text = http_get("https://www.youtube.com/sw.js_data",
+		text = self.site.request("GET", "/sw.js_data",
 			{"User-Agent": client.get("userAgent", USER_AGENT)},
 			timeout=15, limit=256 * 1024).decode("utf-8", "replace")
 		match = re.search(r'"(Cg[A-Za-z0-9_%-]{10,})"', text)
@@ -1920,13 +2027,14 @@ class YouTubeApi:
 			"videoId": media_id, "contentCheckOk": True,
 			"racyCheckOk": True}).encode()
 		agent = client.get("userAgent", USER_AGENT)
-		answer = json.loads(http_get(
-			"https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+		answer = json.loads(self.site.request("POST",
+			"/youtubei/v1/player?prettyPrint=false",
 			{"Content-Type": "application/json", "User-Agent": agent,
 			"X-YouTube-Client-Name": str(number),
 			"X-YouTube-Client-Version": client.get("clientVersion", ""),
 			"Origin": "https://www.youtube.com",
 			"X-Goog-Visitor-Id": visitor}, data=body, timeout=20))
+		self.used = time.time()
 		if (answer.get("playabilityStatus") or {}).get("status") != "OK":
 			if (answer.get("playabilityStatus") or {}).get("status") \
 					== "LOGIN_REQUIRED":
@@ -2098,7 +2206,7 @@ class ArchiveProvider(Provider):
 			self.collection_names[identifier] = name or identifier
 		return self.collection_names[identifier]
 
-	def item(self, document, channel_id=""):
+	def item(self, document, channel_id="", named=True):
 		identifier = document.get("identifier")
 		if not identifier:
 			return None
@@ -2110,7 +2218,9 @@ class ArchiveProvider(Provider):
 			"id": identifier,
 			"title": clean(self.text(document.get("title")) or identifier),
 			"description": clean(self.text(document.get("description"))),
-			"channel": clean(self.collection_name(channel_id)),
+			# the name of the collection: a request of its own, when wanted
+			"channel": clean(self.collection_name(channel_id)) if named
+				else "",
 			"channel_id": channel_id,
 			"duration": self.seconds(self.text(document.get("runtime"))),
 			"year": as_int(str(document.get("year") or "")[:4], 0),
@@ -2124,14 +2234,14 @@ class ArchiveProvider(Provider):
 			"episode": 0,
 		}
 
-	def items(self, query, count, channel_id=""):
+	def items(self, query, count, channel_id="", named=True):
 		response = self.get_json("/advancedsearch.php", [("q", query)]
 			+ [("fl[]", field) for field in self.FIELDS]
 			+ [("sort[]", "downloads desc"), ("rows", str(count)),
 				("output", "json")])
 		items = []
 		for document in response.get("response", {}).get("docs", []):
-			item = self.item(document, channel_id)
+			item = self.item(document, channel_id, named)
 			if item is not None:
 				items.append(item)
 		return items
@@ -2139,9 +2249,36 @@ class ArchiveProvider(Provider):
 	# films only, and only those that anybody can watch
 	PLAYABLE = " AND mediatype:(movies) AND NOT access-restricted-item:(true)"
 
-	def search(self, query, count):
-		words = query.replace('"', " ").strip()
-		return self.items("(%s)%s" % (words, self.PLAYABLE), count)
+	# items whose licence is said, such as public domain or Creative Commons
+	LICENSED = " AND licenseurl:*"
+
+	@staticmethod
+	def words(query):
+		"""What was typed as plain words: the signs of the search language
+		of the Archive (quotes, brackets, *, :, OR...) taken out."""
+		text = re.sub(r'[+\-&|!(){}\[\]^"~*?:\\/]', " ", str(query))
+		return " ".join(word.lower() if word in ("AND", "OR", "NOT")
+			else word for word in text.split())
+
+	def search(self, query, count, named=True, licensed=False):
+		"""Titles with the words first, the most downloaded before; then,
+		if they are few, the items that have them anywhere: sorted by
+		downloads alone, these came first for a title they only named in
+		their description."""
+		words = self.words(query)
+		if not words:
+			return []
+		where = self.PLAYABLE + (self.LICENSED if licensed else "")
+		items = self.items("title:(%s)%s" % (words, where), count,
+			named=named)
+		if len(items) < count // 2:
+			known = set(item["id"] for item in items)
+			for item in self.items("(%s)%s" % (words, where), count,
+					named=named):
+				if item["id"] not in known and len(items) < count:
+					known.add(item["id"])
+					items.append(item)
+		return items
 
 	def channel(self, channel_id, count):
 		return self.items("collection:(%s)%s" % (channel_id, self.PLAYABLE),
@@ -2152,10 +2289,16 @@ class ArchiveProvider(Provider):
 		return metadata if metadata.get("metadata") else None
 
 	def video_file(self, metadata):
-		"""The file to play: the first of FORMATS, the smallest of a kind."""
+		"""The file to play: the first of FORMATS, the smallest of a kind;
+		of the files as long as the item's film, at least half of it: an
+		item of a DVD has a clip of 10 s among its parts, the smallest."""
 		files = metadata.get("files") or []
+		lengths = [as_float(f.get("length")) for f in files
+			if f.get("format") in self.FORMATS]
+		longest = max(lengths) if lengths else 0
 		for wanted in self.FORMATS:
-			found = [f for f in files if f.get("format") == wanted]
+			found = [f for f in files if f.get("format") == wanted
+				and as_float(f.get("length")) >= longest / 2]
 			if found:
 				return min(found, key=lambda f: as_int(f.get("size"), 0))
 		for f in files:
@@ -2167,8 +2310,8 @@ class ArchiveProvider(Provider):
 		return "%s/download/%s/%s" % (self.SITE, media_id,
 			urllib.parse.quote(file["name"]))
 
-	def details(self, media_id, kind="movie"):
-		metadata = self.metadata(media_id)
+	def details(self, media_id, kind="movie", metadata=None):
+		metadata = metadata or self.metadata(media_id)
 		if metadata is None:
 			return None
 		fields = dict(metadata["metadata"], identifier=media_id)
@@ -2261,9 +2404,16 @@ class PeerTubeProvider(Provider):
 		return [item for item in (self.item(video, host) for video in videos)
 			if item is not None]
 
-	def search(self, query, count):
-		response = http_json(self.SEARCH, {"search": query, "count": count,
-			"nsfw": "false", "isLive": "false"})
+	# the licences of PeerTube that let a video be shared: Creative
+	# Commons (1-6) and public domain (7)
+	SHARED = range(1, 8)
+
+	def search(self, query, count, licensed=False):
+		query = [("search", query), ("count", count), ("nsfw", "false"),
+			("isLive", "false")]
+		if licensed:
+			query += [("licenceOneOf", licence) for licence in self.SHARED]
+		response = http_json(self.SEARCH, query)
 		return self.items(response.get("data") or [])
 
 	def channel(self, channel_id, count):
@@ -2823,11 +2973,11 @@ def aria2_call(stream, method, *params):
 	"""A call to the RPC of an aria2c; its result, or None."""
 	body = json.dumps({"jsonrpc": "2.0", "id": "cinema", "method": method,
 		"params": ["token:" + stream["secret"]] + list(params)}).encode()
-	request = urllib.request.Request(
+	request = urlrequest.Request(
 		"http://127.0.0.1:%d/jsonrpc" % stream["port"], data=body,
 		headers={"Content-Type": "application/json"})
 	try:
-		with urllib.request.urlopen(request, timeout=5) as response:
+		with urlrequest.urlopen(request, timeout=5) as response:
 			return json.load(response).get("result")
 	except Exception:
 		return None
@@ -2852,12 +3002,15 @@ def torrent_watch(stream, process):
 			idle = 0
 
 
-def torrent_complete(work):
-	"""Whether what aria2c got in work is whole: no control file left."""
+def torrent_complete(work, selected=False):
+	"""Whether what aria2c got in work is whole: no control file left.
+	Of a torrent of which some files were chosen (--select-file) the
+	control file stays, the others not being there: whole then once
+	aria2c said so, exiting with 0."""
 	got = False
 	for directory, _, names in os.walk(work):
 		for name in names:
-			if name.endswith(".aria2"):
+			if name.endswith(".aria2") and not selected:
 				return False
 			if name.lower().endswith(VIDEO_EXTENSIONS):
 				got = True
@@ -2882,7 +3035,9 @@ def torrent_session(media_id, stream):
 		for entry in download.get("files") or []:
 			length = as_int(entry.get("length"), 0)
 			path = entry.get("path") or ""
+			# the files left out (--select-file) are not the video
 			if path.lower().endswith(VIDEO_EXTENSIONS) and length > 0 \
+					and entry.get("selected") != "false" \
 					and (best is None or length > best["length"]):
 				best = {"id": media_id, "stream": stream, "path": path,
 					"name": os.path.basename(path), "offset": offset,
@@ -2984,6 +3139,51 @@ def torrent_read(session, position, count):
 		return b""
 
 
+def torrent_source_safe(source):
+	"""Whether an address may be given to aria2c: a magnet link or a web
+	address, nothing it would take as an option ("--on-download-complete="
+	runs a program) or as a file of this computer. What a site of PeerTube
+	or a feed says is not trusted."""
+	source = str(source or "")
+	if any(c in source for c in "\r\n\t"):
+		return False
+	# a .torrent of this computer, given to Cinema by Tracker or a drop
+	if source.startswith("/") and source.lower().endswith(".torrent"):
+		return os.path.isfile(source)
+	return source.startswith(("magnet:?", "http://", "https://")) \
+		and " " not in source
+
+
+def bdecode(data):
+	"""A bencoded value (a .torrent) as Python's: bytes, ints, lists and
+	dicts with bytes keys. Raises ValueError if it is not one."""
+	def value(at):
+		kind = data[at:at + 1]
+		if kind == b"i":
+			end = data.index(b"e", at)
+			return int(data[at + 1:end]), end + 1
+		if kind in (b"l", b"d"):
+			items, at = [], at + 1
+			while data[at:at + 1] != b"e":
+				item, at = value(at)
+				items.append(item)
+			if kind == b"l":
+				return items, at + 1
+			return dict(zip(items[::2], items[1::2])), at + 1
+		if kind.isdigit():
+			colon = data.index(b":", at)
+			start = colon + 1
+			end = start + int(data[at:colon])
+			if end > len(data):
+				raise ValueError("cut short")
+			return data[start:end], end
+		raise ValueError("not bencoded")
+	try:
+		return value(0)[0]
+	except IndexError:
+		raise ValueError("cut short")
+
+
 class TorrentProvider(Provider):
 	"""Downloads what a magnet link or a .torrent file (a path or an
 	address) shares, with aria2c, and keeps its biggest video. The id is
@@ -2991,8 +3191,162 @@ class TorrentProvider(Provider):
 	"""
 
 	id = "torrent"
-	name = "BitTorrent"
-	kinds = ("download", "find")
+	name = "Torrent"
+	kinds = ("search", "details", "download", "find")
+
+	# what is searched: only sites whose videos may be shared, each with
+	# a torrent of its own; a video is the address of the .torrent of an
+	# item of the Internet Archive, or "peertube:<uuid>@<site>", whose
+	# torrent is asked when it is wanted (at the size of the settings)
+	ARCHIVE_TORRENT = re.compile(
+		r"^https://archive\.org/download/([^/]+)/\1_archive\.torrent$")
+	PEERTUBE = "peertube:"
+
+	def __init__(self):
+		# the file of a torrent of many to get, by video: its name
+		self.chosen = {}
+		self.titles = {}
+
+	@staticmethod
+	def source(provider_class, provider_id):
+		return PROVIDERS.get(provider_id) or provider_class()
+
+	def search(self, query, count):
+		"""Videos of the Internet Archive and of PeerTube, one of each in
+		turn, as torrents."""
+		if not str(query).strip():
+			return []
+		found = {}
+
+		def archive():
+			items = []
+			for item in self.source(ArchiveProvider, "archive").search(
+					query, count, named=False, licensed=True):
+				item["id"] = "https://archive.org/download/%s/%s_archive" \
+					".torrent" % (item["id"], item["id"])
+				item["channel"] = "Internet Archive"
+				items.append(item)
+			found["archive"] = items
+
+		def peertube():
+			# only the videos their authors let share; one of each, as a
+			# video is often on several sites of the federation
+			items = []
+			seen = set()
+			for item in self.source(PeerTubeProvider, "peertube").search(
+					query, count, licensed=True):
+				uuid = PeerTubeProvider.split(item["id"])[0]
+				if uuid in seen:
+					continue
+				seen.add(uuid)
+				item["id"] = self.PEERTUBE + item["id"]
+				item["channel"] = "PeerTube" + (" · " + item["channel"]
+					if item["channel"] else "")
+				items.append(item)
+			found["peertube"] = items
+
+		threads = [threading.Thread(target=ignore_errors, args=(job,),
+			daemon=True) for job in (archive, peertube)]
+		for thread in threads:
+			thread.start()
+		for thread in threads:
+			thread.join(40)
+		items = []
+		lists = [found.get("archive", []), found.get("peertube", [])]
+		for index in range(max(len(entries) for entries in lists)):
+			for entries in lists:
+				if index < len(entries):
+					item = dict(entries[index], provider=self.id,
+						channel_id="")
+					items.append(item)
+		return items[:count]
+
+	@staticmethod
+	def licence_name(url):
+		"""A licence of Creative Commons by its address, as "CC BY-SA 4.0";
+		public domain as such; anything else as it is."""
+		url = str(url or "")
+		found = re.search(r"creativecommons\.org/licenses/([a-z-]+)/([\d.]+)",
+			url)
+		if found:
+			return "CC %s %s" % (found.group(1).upper(), found.group(2))
+		if re.search(r"publicdomain|/mark/|/zero/", url):
+			return "Public domain"
+		return url
+
+	def details(self, media_id, kind="video"):
+		"""What its source says of it, with the source and the licence on
+		the first line of the description."""
+		match = self.ARCHIVE_TORRENT.match(media_id)
+		if match:
+			archive = self.source(ArchiveProvider, "archive")
+			metadata = archive.metadata(match.group(1))
+			item = archive.details(match.group(1), "movie", metadata) \
+				if metadata else None
+			where = "Internet Archive"
+			licence = self.licence_name(
+				(metadata or {}).get("metadata", {}).get("licenseurl"))
+		elif media_id.startswith(self.PEERTUBE):
+			peertube = self.source(PeerTubeProvider, "peertube")
+			video, host = peertube.video(media_id[len(self.PEERTUBE):])
+			item = peertube.item(video, host)
+			if item is not None:
+				item["description"] = multiline(video.get("description")
+					or "")
+			where = "PeerTube · " + host
+			licence = ((video.get("licence") or {}).get("label") or "") \
+				if (video.get("licence") or {}).get("id") else ""
+		else:
+			# a magnet link or a .torrent of somewhere else: nothing to say
+			return None
+		if item is None:
+			return None
+		item.update(provider=self.id, id=media_id, channel_id="")
+		heading = where + (" · " + licence if licence else "")
+		item["description"] = heading + ("\n\n" + item["description"]
+			if item["description"] else "")
+		return item
+
+	def selection(self, media_id):
+		"""The arguments that get only the video wanted of a torrent of the
+		Internet Archive, which has every file of its item (originals of
+		gigabytes too): its number among the files, as aria2c counts."""
+		match = self.ARCHIVE_TORRENT.match(media_id)
+		if not match:
+			return []
+		archive = self.source(ArchiveProvider, "archive")
+		metadata = archive.metadata(match.group(1))
+		wanted = archive.video_file(metadata) if metadata else None
+		if wanted is None:
+			raise ValueError("no video in the item")
+		info = bdecode(http_get(media_id, limit=8 * 1024 * 1024)).get(b"info")
+		files = (info or {}).get(b"files") or []
+		for number, entry in enumerate(files, 1):
+			path = "/".join(part.decode("utf-8", "replace")
+				for part in entry.get(b"path") or [])
+			if path == wanted["name"]:
+				self.chosen[media_id] = os.path.basename(path)
+				title = archive.text(metadata["metadata"].get("title"))
+				if title:
+					self.titles[media_id] = title
+				return ["--select-file=%d" % number]
+		# its torrent made before the file: not every file of the item
+		# (originals of gigabytes) instead
+		raise ValueError("the video is not in the torrent")
+
+	def peertube_sources(self, media_id):
+		"""The .torrent and the magnet link of the file of a video of
+		PeerTube at the size wanted."""
+		peertube = self.source(PeerTubeProvider, "peertube")
+		video, host = peertube.video(media_id[len(self.PEERTUBE):])
+		file = peertube.video_file(video)
+		if file is None:
+			return []
+		# its file is named by its uuid: the title instead, once it is here
+		if video.get("name"):
+			self.titles[media_id] = str(video["name"])
+		return [source for source in (file.get("torrentUrl"),
+			file.get("magnetUri")) if source]
 
 	# [#2089b0 400KiB/33MiB(1%) CN:44 SD:3 DL:115KiB ETA:4m25s]
 	SUMMARY = re.compile(r"\[#\w+ (?:SEED\S* )?([\d.]+\w*B)/([\d.]+\w*B)"
@@ -3004,6 +3358,10 @@ class TorrentProvider(Provider):
 		xs= first, which brings the files at once and the web seeds of the
 		site, then the link itself."""
 		found = []
+		if media_id.startswith(TorrentProvider.PEERTUBE):
+			found = TorrentProvider.peertube_sources(
+				PROVIDERS.get("torrent") or TorrentProvider(), media_id)
+			return [source for source in found if torrent_source_safe(source)]
 		if media_id.startswith("magnet:"):
 			query = urllib.parse.parse_qs(urllib.parse.urlsplit(
 				media_id).query)
@@ -3012,7 +3370,7 @@ class TorrentProvider(Provider):
 						and source.endswith(".torrent"):
 					found.append(source)
 		found.append(media_id)
-		return found
+		return [source for source in found if torrent_source_safe(source)]
 
 	def find(self, media_id, kind="video"):
 		"""A video of a torrent while it downloads: the address the relay
@@ -3031,7 +3389,7 @@ class TorrentProvider(Provider):
 			time.sleep(1)
 		return None
 
-	def run(self, media_id, source, work, progress):
+	def run(self, media_id, source, work, progress, extra=()):
 		"""aria2c on one source, until it is done or gives up: its exit
 		status, and whether anything came."""
 		# its pieces in order, the start and the end first, and a local RPC
@@ -3051,8 +3409,8 @@ class TorrentProvider(Provider):
 			"--rpc-listen-port=%d" % stream["port"],
 			"--rpc-secret=" + stream["secret"],
 			# give up after ten minutes with nothing coming
-			"--bt-stop-timeout=600", "--connect-timeout=30",
-			source]
+			"--bt-stop-timeout=600", "--connect-timeout=30"] \
+			+ list(extra) + [source]
 		process = subprocess.Popen(command, stdout=subprocess.PIPE,
 			stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
 			text=True, errors="replace")
@@ -3117,16 +3475,26 @@ class TorrentProvider(Provider):
 		stop_others(work)
 		complete = False
 		try:
+			try:
+				extra = self.selection(media_id)
+			except (OSError, KeyError, TypeError):
+				# the whole torrent then, as before; but not when the item
+				# of the Internet Archive is known not to have it (ValueError)
+				if self.ARCHIVE_TORRENT.match(media_id):
+					return None
+				extra = []
 			status = 1
 			for source in self.sources(media_id):
 				if media_id in CANCELLED or media_id in PAUSED:
 					break
-				status, got = self.run(media_id, source, work, progress)
+				status, got = self.run(media_id, source, work, progress,
+					extra)
 				# done, or begun: the next source is for when this one
 				# brought nothing
-				if (status == 0 and torrent_complete(work)) or got:
+				if (status == 0 and torrent_complete(work, bool(extra))) \
+						or got:
 					break
-			if status != 0 or not torrent_complete(work):
+			if status != 0 or not torrent_complete(work, bool(extra)):
 				return None
 			complete = True
 
@@ -3138,8 +3506,13 @@ class TorrentProvider(Provider):
 						videos.append((os.path.getsize(path), path))
 			if not videos:
 				return None
-			source = max(videos)[1]
+			# the file chosen of a torrent of many: those around it may
+			# have bits of the pieces they share with it
+			chosen = [video for video in videos
+				if os.path.basename(video[1]) == self.chosen.get(media_id)]
+			source = max(chosen or videos)[1]
 			stem, extension = os.path.splitext(os.path.basename(source))
+			stem = self.titles.get(media_id) or stem
 			# a folder of their own, which the library always reads
 			torrents = os.path.join(folder, "Torrent")
 			os.makedirs(torrents, exist_ok=True)
@@ -3830,10 +4203,10 @@ class LibraryProvider(Provider):
 			headers["Authorization"] = "Bearer " + key
 		else:
 			query["api_key"] = key
-		request = urllib.request.Request("%s%s?%s" % (self.API, path,
+		request = urlrequest.Request("%s%s?%s" % (self.API, path,
 			urllib.parse.urlencode(query)), headers=headers)
 		try:
-			with urllib.request.urlopen(request, timeout=30) as response:
+			with urlrequest.urlopen(request, timeout=30) as response:
 				response = json.load(response)
 		except Exception:
 			return None
@@ -3852,10 +4225,10 @@ class LibraryProvider(Provider):
 			headers["Authorization"] = "Bearer " + key
 		else:
 			query["api_key"] = key
-		request = urllib.request.Request("%s/configuration?%s" % (self.API,
+		request = urlrequest.Request("%s/configuration?%s" % (self.API,
 			urllib.parse.urlencode(query)), headers=headers)
 		try:
-			with urllib.request.urlopen(request, timeout=30) as response:
+			with urlrequest.urlopen(request, timeout=30) as response:
 				return response.status == 200
 		except Exception:
 			return False
@@ -4127,9 +4500,9 @@ def job_details_now(provider, media_id, kind):
 	answer({"type": "details", "id": media_id, "item": item})
 
 
-def job_find(provider, media_id, kind):
+def job_find(provider, media_id, kind, ahead=False):
 	with playing():
-		job_find_now(provider, media_id, kind)
+		job_find_now(provider, media_id, kind, ahead)
 
 
 # what Cinema should know of a video found: "javascript", it could not be
@@ -4137,9 +4510,16 @@ def job_find(provider, media_id, kind):
 NOTES = {}
 
 
-def job_find_now(provider, media_id, kind):
+def job_find_now(provider, media_id, kind, ahead=False):
 	try:
-		url = provider.find(media_id, kind)
+		if ahead and provider.id == "youtube":
+			# before a click: YouTube's player API only, not yt-dlp,
+			# seconds of a slow processor for a video maybe not played;
+			# Cinema asks again in all the ways if it is clicked
+			url = None if os.environ.get("CINEMA_RELAY") \
+				else YOUTUBE_API.find(media_id, wanted_height())
+		else:
+			url = provider.find(media_id, kind)
 	except Exception:
 		url = None
 	note = NOTES.pop(media_id, "")
@@ -4649,7 +5029,7 @@ def work(request):
 			request.get("kind", "video")))
 	elif kind == "find":
 		thread = (job_find, (provider, request.get("id", ""),
-			request.get("kind", "video")))
+			request.get("kind", "video"), bool(request.get("ahead"))))
 	elif kind == "subtitles":
 		thread = (job_subtitles, (provider, request.get("id", ""),
 			request.get("kind", "video")))
@@ -4819,6 +5199,11 @@ def serve():
 			daemon=True).start()
 		threading.Thread(target=lambda: ignore_errors(look_for_servers),
 			daemon=True).start()
+	# the way to YouTube's player API opened ahead, after a rest too: the
+	# first video then waits only for its answer
+	if "youtube" in PROVIDERS and not os.environ.get("CINEMA_RELAY"):
+		threading.Thread(target=lambda: ignore_errors(YOUTUBE_API.warm),
+			daemon=True, name="youtube: warm").start()
 	# read straight from the pipe, not through a buffer of Python: what
 	# Cinema sent and was not read yet stays in the pipe when the helper
 	# starts again
@@ -4853,6 +5238,13 @@ def serve():
 				rest()
 	# Cinema is gone: so are its downloads
 	stop_children()
+	# and the helper at once: Python taking itself apart, its modules and
+	# threads, held Cinema's quit for a second on a slow machine
+	try:
+		sys.stdout.flush()
+		sys.stderr.flush()
+	finally:
+		os._exit(0)
 
 
 if __name__ == "__main__":
