@@ -61,27 +61,44 @@ Helper::_Stop()
 		// three seconds at most, and goes
 		bool gone = false;
 		for (int i = 0; i < 80 && !gone; i++) {
-			gone = waitpid(fProcess, NULL, WNOHANG) == fProcess;
+			pid_t ended = waitpid(fProcess, NULL, WNOHANG);
+			gone = ended == fProcess || (ended < 0 && errno == ECHILD);
 			if (!gone)
 				snooze(50000);
 		}
 		if (!gone) {
 			kill(fProcess, SIGTERM);
 			for (int i = 0; i < 20 && !gone; i++) {
-				gone = waitpid(fProcess, NULL, WNOHANG) == fProcess;
+				pid_t ended = waitpid(fProcess, NULL, WNOHANG);
+				gone = ended == fProcess || (ended < 0 && errno == ECHILD);
 				if (!gone)
 					snooze(50000);
 			}
 		}
 		if (!gone) {
+			TimingMark("helper stop: killed");
 			kill(fProcess, SIGKILL);
-			waitpid(fProcess, NULL, 0);
+			// not for ever either: a quit of Cinema once waited here, or
+			// for the reader below, until it was killed
+			for (int i = 0; i < 40 && !gone; i++) {
+				pid_t ended = waitpid(fProcess, NULL, WNOHANG);
+				gone = ended == fProcess || (ended < 0 && errno == ECHILD);
+				if (!gone)
+					snooze(50000);
+			}
 		}
 		fProcess = -1;
 	}
+	TimingMark("helper stop: process gone");
 	if (fReader >= 0) {
+		// its pipe ends with the helper, unless another program still
+		// holds it: then the reader is not waited for
 		status_t status;
-		wait_for_thread(fReader, &status);
+		if (wait_for_thread_etc(fReader, B_RELATIVE_TIMEOUT, 2000000, &status)
+				!= B_OK) {
+			TimingMark("helper stop: reader killed");
+			kill_thread(fReader);
+		}
 		fReader = -1;
 	}
 	if (fOutput >= 0)

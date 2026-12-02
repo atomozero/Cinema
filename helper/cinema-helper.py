@@ -2929,7 +2929,7 @@ def stop_others(work):
 	two of them on the same files would spoil them."""
 	try:
 		lines = subprocess.run(["ps"], capture_output=True, text=True,
-			timeout=10).stdout.splitlines()
+			timeout=10, stdin=subprocess.DEVNULL).stdout.splitlines()
 	except (OSError, subprocess.SubprocessError):
 		return
 	mine = set()
@@ -3580,7 +3580,8 @@ class LocalProvider(Provider):
 			result = subprocess.run(["ffprobe", "-v", "error",
 				"-show_entries", "format=duration", "-of",
 				"default=noprint_wrappers=1:nokey=1", path],
-				capture_output=True, text=True, timeout=30)
+				capture_output=True, text=True, timeout=30,
+				stdin=subprocess.DEVNULL)
 			duration = int(float(result.stdout.strip() or 0))
 		except (OSError, ValueError, subprocess.SubprocessError):
 			pass
@@ -3591,7 +3592,8 @@ class LocalProvider(Provider):
 				subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss",
 					str(min(60, max(1, duration // 10))), "-i", path,
 					"-frames:v", "1", "-vf", "scale=320:-2", picture],
-					capture_output=True, timeout=60)
+					capture_output=True, timeout=60,
+					stdin=subprocess.DEVNULL)
 			except (OSError, subprocess.SubprocessError):
 				pass
 			if not os.path.exists(picture):
