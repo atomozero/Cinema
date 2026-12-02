@@ -34,8 +34,8 @@ private:
 			bool				_ParseString(std::string& value);
 			bool				_ParseNumber(Json& value);
 			bool				_ParseHex4(unsigned int& code);
-			bool				_Literal(const char* text, const Json& value,
-									Json& result);
+			bool				_Literal(const char* text, const Json& literal,
+									Json& value);
 	static	void				_AppendUtf8(std::string& out,
 									unsigned int code);
 

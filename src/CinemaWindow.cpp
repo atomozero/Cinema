@@ -2406,7 +2406,6 @@ CinemaWindow::MessageReceived(BMessage* message)
 			MediaItem next;
 			bool episode = fPlayingKind == "episode"
 				&& fGrid->NextOf(fPlayingId, next) && next.kind == "episode";
-			BString finished = fPlayingId;
 			_ClosePlayer(false);
 			if (episode) {
 				fGrid->Select(next.id);

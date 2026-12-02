@@ -69,7 +69,10 @@ report(uint32 what, bigtime_t held, bool pings = false)
 	BString text;
 	time_t now = time(NULL);
 	char date[64];
-	strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", localtime(&now));
+	struct tm local;
+	// its own thread: localtime's shared result could change under it
+	strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S",
+		localtime_r(&now, &local));
 	if (pings) {
 		text << "=== " << date << ": the window took no message for "
 			<< held / 1000 << " ms";

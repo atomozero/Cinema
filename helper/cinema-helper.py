@@ -647,8 +647,9 @@ def kept_stream(media_id):
 def stream_works(url):
 	"""Whether YouTube still sends the file of an address: its first byte,
 	in less than a second, where finding the video again takes several."""
-	request = urllib.request.Request(url, headers={"Range": "bytes=0-0"})
 	try:
+		request = urllib.request.Request(web_only(url),
+			headers={"Range": "bytes=0-0"})
 		with urllib.request.urlopen(request, timeout=8) as response:
 			return response.status in (200, 206)
 	except Exception:
@@ -785,13 +786,22 @@ def download_height():
 	return limited(HEIGHT[0] or (480 if SLOW_MACHINE else 720))
 
 
+def web_only(url):
+	"""url itself, if it is an address of the web: urlopen also opens
+	file:, ftp: and data:, which an address from a feed or a list must not
+	reach (a local file copied into the downloads, say)."""
+	if urllib.parse.urlsplit(url).scheme.lower() not in ("http", "https"):
+		raise ValueError("not a web address")
+	return url
+
+
 def http_get(url, headers=None, data=None, timeout=30,
 		limit=20 * 1024 * 1024, final=False):
 	"""What an address answers, at most limit bytes (a server does not fill
 	the memory), with the User-Agent of Cinema unless headers name another;
 	with final, also the address it was in the end. data makes it a POST.
 	Raises as urlopen does."""
-	request = urllib.request.Request(url, data=data,
+	request = urllib.request.Request(web_only(url), data=data,
 		headers=dict({"User-Agent": USER_AGENT}, **(headers or {})))
 	with urllib.request.urlopen(request, timeout=timeout) as response:
 		body = response.read(limit)
@@ -869,7 +879,7 @@ def http_download(url, path, size=0, progress=None):
 	headers = {"User-Agent": USER_AGENT}
 	if have:
 		headers["Range"] = "bytes=%d-" % have
-	request = urllib.request.Request(url, headers=headers)
+	request = urllib.request.Request(web_only(url), headers=headers)
 	try:
 		with urllib.request.urlopen(request, timeout=60) as response:
 			# the rest, or (the server not giving parts) all again
