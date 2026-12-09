@@ -1,4 +1,4 @@
-1	japanese	application/x-vnd.atomozero-Cinema	3715934527
+1	japanese	application/x-vnd.atomozero-Cinema	289420174
 Video quality:	Settings		動画の画質:
 Downloaded	Detail		ダウンロード済み
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		自動では、知らないグラフィックカードで動画が見えるかを一度だけ尋ねます。再生中は O で切り替えられます。
@@ -30,6 +30,7 @@ Move to Trash	Window		ゴミ箱に移動
 Getting the video ready	Player		動画を準備中
 Not signed in.	Settings		ログインしていません。
 TV channels	Settings		テレビチャンネル
+YouTube Shorts	Window		YouTube ショート
 Getting the details…	Detail		詳細を取得中…
 With a key, the library gets posters, plots and casts. It is free.	Settings		キーがあると、ライブラリにポスター、あらすじ、キャストが表示されます。無料です。
 Only these pages use the account; Cinema keeps no password.	Settings		アカウントを使うのはこれらのページだけで、Cinema はパスワードを保存しません。
@@ -79,8 +80,8 @@ Cinema	System name		Cinema
 The video could not be got ready	Window		動画を準備できませんでした
 Folders of the library	Settings		ライブラリのフォルダー
 Moving to the network folder	Window		ネットワークフォルダーへ移動中
-No videos found	Window		動画が見つかりません
 Watch later	Window		後で見る
+No videos found	Window		動画が見つかりません
 See all	Home		すべて表示
 Click to watch it	Window		クリックして見る
 Open the channel	Grid		チャンネルを開く

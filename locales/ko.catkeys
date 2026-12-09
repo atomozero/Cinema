@@ -1,4 +1,4 @@
-1	korean	application/x-vnd.atomozero-Cinema	3715934527
+1	korean	application/x-vnd.atomozero-Cinema	289420174
 Video quality:	Settings		동영상 화질:
 Downloaded	Detail		다운로드됨
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		자동은 모르는 그래픽 카드에서 동영상이 보이는지 한 번만 묻습니다. 재생 중에 O로 바꿀 수 있습니다.
@@ -30,6 +30,7 @@ Move to Trash	Window		휴지통으로 이동
 Getting the video ready	Player		동영상 준비 중
 Not signed in.	Settings		로그인하지 않음.
 TV channels	Settings		TV 채널
+YouTube Shorts	Window		YouTube Shorts
 Getting the details…	Detail		세부 정보를 가져오는 중…
 With a key, the library gets posters, plots and casts. It is free.	Settings		키가 있으면 라이브러리에 포스터, 줄거리, 출연진이 표시됩니다. 무료입니다.
 Only these pages use the account; Cinema keeps no password.	Settings		이 페이지들만 계정을 사용합니다. Cinema는 비밀번호를 보관하지 않습니다.
@@ -79,8 +80,8 @@ Cinema	System name		Cinema
 The video could not be got ready	Window		동영상을 준비할 수 없었습니다
 Folders of the library	Settings		라이브러리 폴더
 Moving to the network folder	Window		네트워크 폴더로 옮기는 중
-No videos found	Window		동영상을 찾을 수 없습니다
 Watch later	Window		나중에 볼 동영상
+No videos found	Window		동영상을 찾을 수 없습니다
 See all	Home		모두 보기
 Click to watch it	Window		클릭하여 보기
 Open the channel	Grid		채널 열기

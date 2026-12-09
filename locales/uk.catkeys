@@ -1,4 +1,4 @@
-1	ukrainian	application/x-vnd.atomozero-Cinema	3715934527
+1	ukrainian	application/x-vnd.atomozero-Cinema	289420174
 Video quality:	Settings		Якість відео:
 Downloaded	Detail		Завантажено
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		Автоматично: один раз запитує на незнайомій відеокарті, чи видно відео. O перемикає його під час відео.
@@ -30,6 +30,7 @@ Move to Trash	Window		Перемістити до смітника
 Getting the video ready	Player		Підготовка відео
 Not signed in.	Settings		Вхід не виконано.
 TV channels	Settings		Телеканали
+YouTube Shorts	Window		YouTube Shorts
 Getting the details…	Detail		Отримання подробиць…
 With a key, the library gets posters, plots and casts. It is free.	Settings		З ключем бібліотека отримує постери, сюжети та акторський склад. Він безкоштовний.
 Only these pages use the account; Cinema keeps no password.	Settings		Лише ці сторінки використовують обліковий запис; Cinema не зберігає паролів.
@@ -79,8 +80,8 @@ Cinema	System name		Cinema
 The video could not be got ready	Window		Не вдалося підготувати відео
 Folders of the library	Settings		Теки бібліотеки
 Moving to the network folder	Window		Переміщення в мережеву теку
-No videos found	Window		Відео не знайдено
 Watch later	Window		Переглянути пізніше
+No videos found	Window		Відео не знайдено
 See all	Home		Переглянути всі
 Click to watch it	Window		Натисніть, щоб дивитися
 Open the channel	Grid		Відкрити канал

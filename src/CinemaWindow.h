@@ -221,6 +221,8 @@ private:
 			BString				fPlayingKind;	// "episode": the next follows
 			BString				fNextKind;		// of the video about to play
 			bool				fNextShort = false;	// it is a short
+			bool				fSearchShorts = false;	// the field searches
+													// YouTube's shorts
 			bool				fPlayingShort = false;	// the one playing
 			BMessageRunner*		fPlayerSaver;
 			Settings			fSettings;

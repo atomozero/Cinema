@@ -1,4 +1,4 @@
-1	portuguese	application/x-vnd.atomozero-Cinema	3715934527
+1	portuguese	application/x-vnd.atomozero-Cinema	289420174
 Video quality:	Settings		Qualidade do vídeo:
 Downloaded	Detail		Baixado
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		Automático pergunta uma só vez, numa placa gráfica que não conhece, se vês o vídeo. O muda-o durante um vídeo.
@@ -30,6 +30,7 @@ Move to Trash	Window		Mover para a lixeira
 Getting the video ready	Player		Preparando o vídeo
 Not signed in.	Settings		Não conectado.
 TV channels	Settings		Canais de TV
+YouTube Shorts	Window		YouTube Shorts
 Getting the details…	Detail		Obtendo os detalhes…
 With a key, the library gets posters, plots and casts. It is free.	Settings		Com uma chave, a biblioteca recebe pôsteres, sinopses e elencos. É gratuita.
 Only these pages use the account; Cinema keeps no password.	Settings		Só estas páginas usam a conta; o Cinema não guarda senhas.
@@ -79,8 +80,8 @@ Cinema	System name		Cinema
 The video could not be got ready	Window		Não foi possível preparar o vídeo
 Folders of the library	Settings		Pastas da biblioteca
 Moving to the network folder	Window		Movendo para a pasta de rede
-No videos found	Window		Nenhum vídeo encontrado
 Watch later	Window		Assistir mais tarde
+No videos found	Window		Nenhum vídeo encontrado
 See all	Home		Ver tudo
 Click to watch it	Window		Clique para assistir
 Open the channel	Grid		Abrir o canal

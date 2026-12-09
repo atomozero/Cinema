@@ -25,14 +25,28 @@ the name: it becomes a tab, and its latest videos a shelf of the home. A right
 click on a tab removes it, and so does **Following**. Each video has a page of its own, with its details
 and views and the buttons to play or download it.
 
-The menu next to the search field chooses where to search, YouTube, the
-Internet Archive or PeerTube, and `@peertube words` in the field does it for a
-single search. The tabs are kept in `~/config/settings/Cinema/categories`, one
-per line, as `Name = what to search on YouTube` or `Name = channel:<id>`.
+The menu next to the search field chooses where to search, YouTube, YouTube
+Shorts, the Internet Archive or PeerTube, and `@peertube words` (or
+`@shorts words`) in the field does it for a single search. The tabs are kept
+in `~/config/settings/Cinema/categories`, one per line, as
+`Name = what to search on YouTube`, `Name = shorts:what to search` for its
+shorts, or `Name = channel:<id>`.
 `@source` in front takes another source, as in
 `Classic films = @archive channel:feature_films` (a collection of the Internet
 Archive), `Blender = @peertube channel:blender_open_movies@video.blender.org`
 or `Home videos = @local channel:/boot/home/Videos`.
+
+The **Shorts** tab shows short videos chosen for you: with your YouTube
+account on, the ones YouTube proposes to it; without it, the latest shorts of
+the channels you gave a star, follow in a tab or watch most, and shorts about
+what the titles of your history speak of most, leaving out those you watched
+to the end (and YouTube's own when Cinema knows little of you yet). Any search
+tab can show its shorts instead of its videos, from its right click menu.
+Shorts play upright, one after the other as on YouTube: down, Page Down or
+the wheel goes to the next one, up or Page Up to the one before, and the next
+one is found while one plays, so that it follows at once.
+
+![The shorts chosen for you, and the newest or most viewed order of a shelf](screenshots/shorts.png)
 
 Videos play in Cinema, from where they were left; a check marks what was
 watched and a red bar what was started. Space or Enter pauses, the left and
@@ -128,12 +142,15 @@ the feed of a podcast in the search field, or drop it on the window, and a
 tab named after the podcast shows its episodes, the latest on the home too:
 they play with the picture of the episode when there is only sound, go on from
 where they were left, and download to `Podcasts/Name`. A right click on a tab that searches chooses the order of its videos, the
-newest first or the most relevant first. The **News** tab is made of the
+newest first, the most relevant first or the most viewed of the last month
+first; on the home, the calendar and the eye after the name of a shelf do the
+same for it, a second click going back to the usual order. The **News** tab is made of the
 latest videos of news channels, the newest first, from their feeds of YouTube
 (with their own titles and the minute they came out): TG La7, Sky TG24,
 RaiNews, Tgcom24, ANSA and Fanpage.it on a system in Italian, La Repubblica and
 Il Fatto Quotidiano to add, in the News tab of the settings; with none, it
-searches YouTube, the newest first. **S** or a right click
+searches YouTube, the newest first. Its eye shows the most viewed of the
+month of those channels instead. **S** or a right click
 gives a video or a channel a
 star, and the stars have a **Favorites** tab of their own.
 
@@ -191,7 +208,8 @@ to YouTube; once signed in there, **I signed in** makes your Subscriptions,
 Watch later, Liked videos and History tabs of Cinema. Cinema keeps no
 password: the helper reads the cookies of YouTube and Google that WebPositive
 keeps (`~/config/settings/WebPositive/cookie.jar.db`), in a copy only you can
-read, and only for these pages; searching and playing stay anonymous. They
+read, and only for these pages and the **Shorts** tab, which then shows the
+shorts YouTube proposes to you; searching and playing stay anonymous. They
 last as long as the session of WebPositive; **Sign out** takes the tabs away
 and forgets the copy.
 

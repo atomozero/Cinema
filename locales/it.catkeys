@@ -1,4 +1,4 @@
-1	italian	application/x-vnd.atomozero-Cinema	3715934527
+1	italian	application/x-vnd.atomozero-Cinema	289420174
 Video quality:	Settings		Qualità video:
 Downloaded	Detail		Scaricato
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		Automatico chiede una volta sola, su una scheda grafica che non conosce, se vedi il video. O lo cambia durante un video.
@@ -30,6 +30,7 @@ Move to Trash	Window		Sposta nel Cestino
 Getting the video ready	Player		Preparo il video
 Not signed in.	Settings		Accesso non fatto.
 TV channels	Settings		Canali TV
+YouTube Shorts	Window		YouTube Shorts
 Getting the details…	Detail		Carico i dettagli…
 With a key, the library gets posters, plots and casts. It is free.	Settings		Con una chiave, la libreria riceve locandine, trame e cast. È gratuita.
 Only these pages use the account; Cinema keeps no password.	Settings		Solo queste pagine usano l'account; Cinema non conserva password.
@@ -79,8 +80,8 @@ Cinema	System name		Cinema
 The video could not be got ready	Window		Non è stato possibile preparare il video
 Folders of the library	Settings		Cartelle della libreria
 Moving to the network folder	Window		Spostamento nella cartella di rete
-No videos found	Window		Nessun video trovato
 Watch later	Window		Guarda più tardi
+No videos found	Window		Nessun video trovato
 See all	Home		Vedi tutto
 Click to watch it	Window		Clicca per guardarlo
 Open the channel	Grid		Apri il canale

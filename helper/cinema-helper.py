@@ -1137,6 +1137,114 @@ WEBPOSITIVE_COOKIES = os.path.join(os.path.expanduser("~"), "config",
 	"settings", "WebPositive", "cookie.jar.db")
 
 
+def cookie_header(path, domain):
+	"""The cookies of a domain in a cookies file of Netscape, as the header
+	that sends them; empty without them."""
+	import http.cookiejar
+	jar = http.cookiejar.MozillaCookieJar(path)
+	try:
+		jar.load(ignore_discard=True, ignore_expires=True)
+	except (OSError, http.cookiejar.LoadError):
+		return ""
+	return "; ".join("%s=%s" % (cookie.name, cookie.value) for cookie in jar
+		if cookie.domain.lstrip(".").endswith(domain))
+
+
+CINEMA_SETTINGS = os.path.join(os.path.expanduser("~"), "config", "settings",
+	"Cinema")
+
+
+def watched_ids():
+	"""The videos Cinema played to the end (Cinema/positions: position,
+	length, watched, when, id)."""
+	seen = set()
+	try:
+		with open(os.path.join(CINEMA_SETTINGS, "positions"),
+				encoding="utf-8") as file:
+			for line in file:
+				fields = line.split()
+				if len(fields) >= 5 and fields[2] == "1":
+					seen.add(fields[4])
+	except OSError:
+		pass
+	return seen
+
+
+def liked_channels_and_words():
+	"""What Cinema knows the user likes: YouTube channels, the most liked
+	first, as (id, name) (a star given, a tab, watched most), and the
+	words most said by the titles of its history."""
+	scores = {}
+	names = {}
+
+	def like(channel, name, score):
+		if re.fullmatch(r"UC[\w-]{22}", channel or ""):
+			scores[channel] = scores.get(channel, 0) + score
+			if name and channel not in names:
+				names[channel] = name
+
+	try:
+		with open(os.path.join(CINEMA_SETTINGS, "favorites"),
+				encoding="utf-8") as file:
+			for item in json.load(file):
+				if (item.get("provider") or "youtube") != "youtube":
+					continue
+				if item.get("kind") == "channel":
+					like(item.get("id"), item.get("title"), 5)
+				else:
+					like(item.get("channel id"), item.get("channel"), 2)
+	except (OSError, ValueError, AttributeError, TypeError):
+		pass
+	try:
+		with open(os.path.join(CINEMA_SETTINGS, "categories"),
+				encoding="utf-8") as file:
+			for line in file:
+				name, _, value = line.partition("=")
+				value = value.strip()
+				if line.startswith("#") or value.startswith("@") \
+						or not value.startswith("channel:"):
+					continue
+				like(value[len("channel:"):].strip(), name.strip(), 4)
+	except OSError:
+		pass
+	counts = {}
+	pairs = {}
+	try:
+		with open(os.path.join(CINEMA_SETTINGS, "history"),
+				encoding="utf-8") as file:
+			lines = file.read().splitlines()
+	except OSError:
+		lines = []
+	# the newest first in the file: they say more of now
+	for place, line in enumerate(lines[:60]):
+		fields = line.split("\t")
+		if len(fields) < 6 or (fields[1] or "youtube") != "youtube":
+			continue
+		weight = 2 if place < 15 else 1
+		like(fields[5], fields[4], weight)
+		# an address played as it was has no words of its own
+		if "://" in fields[3]:
+			continue
+		# the words, and the pairs of them one after the other ("buchi
+		# neri"): a word alone says less than two together
+		said = [word for word in re.findall(r"[^\W\d_]{3,}",
+			fields[3].lower()) if word not in YouTubeProvider.PLAIN_WORDS
+			and len(word) > 3 or word in ("tv",)]
+		for word in said:
+			counts[word] = counts.get(word, 0) + weight
+		for pair in set(zip(said, said[1:])):
+			pair = " ".join(pair)
+			pairs[pair] = pairs.get(pair, 0) + weight
+	channels = sorted(scores, key=lambda channel: -scores[channel])
+	# what comes once is no taste: pairs said again, then words said often
+	words = [pair for pair in sorted(pairs, key=lambda pair: -pairs[pair])
+		if pairs[pair] > 2]
+	words += [word for word in sorted(counts, key=lambda word: -counts[word])
+		if counts[word] > 3 and not any(word in pair.split()
+			for pair in words)]
+	return [(channel, names.get(channel, "")) for channel in channels], words
+
+
 def youtube_cookies():
 	"""The cookies of YouTube and Google that WebPositive keeps, as a
 	cookies file of Netscape for yt-dlp, readable only by its owner; None
@@ -1509,15 +1617,35 @@ class YouTubeProvider(Provider):
 		yt-dlp lists none of them there. In the language of the system,
 		as the titles are written; their views and age read from what the
 		page says of each. "popular": the most viewed of the month first,
-		"newest": the newest of the week first."""
-		language = system_language()
+		"newest": the newest of the week first. No words, or "shorts": the
+		ones for this user (for_you)."""
+		if query.strip().lower() in ("", "shorts"):
+			return self.for_you(count, order)
 		address = "https://www.youtube.com/results?search_query=%s&sp=%s" \
-			"&hl=%s" % (urllib.parse.quote_plus(query),
-				self.SHORTS.get(order, self.SHORTS_TYPE),
-				YOUTUBE_LANGUAGES.get(language, "en"))
-		page = http_get(address, headers={"User-Agent": BROWSER_AGENT,
-			"Accept-Language": YOUTUBE_LANGUAGES.get(language, "en")},
-			timeout=20, limit=8 * 1024 * 1024).decode("utf-8", "replace")
+			% (urllib.parse.quote_plus(query),
+				self.SHORTS.get(order, self.SHORTS_TYPE))
+		return self.sorted_shorts(self.shorts_of(address), count, order)
+
+	@staticmethod
+	def sorted_shorts(videos, count, order):
+		if order == "popular" and any(video["views"] for video in videos):
+			videos.sort(key=lambda video: -video["views"])
+		elif order == "newest" and any(video["timestamp"]
+				for video in videos):
+			videos.sort(key=lambda video: -video["timestamp"])
+		return videos[:count]
+
+	def shorts_of(self, address, cookies=None, channel="", channel_id=""):
+		"""The shorts a page of YouTube shows (results, a channel's, the
+		home of an account with its cookies)."""
+		language = system_language()
+		code = YOUTUBE_LANGUAGES.get(language, "en")
+		headers = {"User-Agent": BROWSER_AGENT, "Accept-Language": code}
+		if cookies:
+			headers["Cookie"] = cookies
+		address += ("&" if "?" in address else "?") + "hl=" + code
+		page = http_get(address, headers=headers, timeout=20,
+			limit=8 * 1024 * 1024).decode("utf-8", "replace")
 		start = page.find("var ytInitialData = ")
 		if start < 0:
 			return []
@@ -1562,7 +1690,8 @@ class YouTubeProvider(Provider):
 			stamp = int(now - ago) if ago is not None else 0
 			videos.append({"provider": self.id, "kind": "video",
 				"id": video_id, "title": clean(title), "description": "",
-				"channel": "", "channel_id": "", "duration": 0, "year": 0,
+				"channel": channel, "channel_id": channel_id,
+				"duration": 0, "year": 0,
 				"date": time.strftime("%Y-%m-%d", time.gmtime(stamp))
 					if stamp else "",
 				"views": compact_count(views), "rating": 0.0, "poster": "",
@@ -1570,12 +1699,90 @@ class YouTubeProvider(Provider):
 					% video_id,
 				"season": 0, "episode": 0, "timestamp": stamp,
 				"short": True})
-		if order == "popular" and any(video["views"] for video in videos):
-			videos.sort(key=lambda video: -video["views"])
-		elif order == "newest" and any(video["timestamp"]
-				for video in videos):
-			videos.sort(key=lambda video: -video["timestamp"])
-		return videos[:count]
+		return videos
+
+	# words of titles that say nothing of what one likes
+	PLAIN_WORDS = set("""official video music full episode shorts short
+		trailer live part with from this that what your have will about
+		when they their there more than into just like della delle degli
+		dello sono come anche questo questa quando dove perché nella nelle
+		alla alle dalla dagli ufficiale completo puntata parte nuovo nuova
+		oggi video musicale ecco tutto tutti cosa fare fatto essere stato
+		pour avec dans plus sont cette mais comme tout tous très offizielles
+		offiziell eine einer nicht mehr oder sich auch noch para como esta
+		este más pero todo todos sobre está foryou viral trending funny
+		youtube fyp""".split())
+
+	def for_you(self, count, order=""):
+		"""The shorts for this user: those YouTube proposes to the account
+		when it is on (its home and its subscriptions); without it, the
+		latest of the channels given a star, followed in a tab or watched
+		most, and the shorts of the words its history says most of."""
+		sources = []
+		cookies = youtube_cookies()
+		if cookies:
+			header = cookie_header(cookies, "youtube.com")
+			if header:
+				for address in ("https://www.youtube.com/",
+						"https://www.youtube.com/feed/subscriptions"):
+					sources.append((address, header, "", ""))
+		mine = []
+		if sources:
+			mine = self.mixed_shorts(sources)
+		if len(mine) < min(8, count):
+			channels, words = liked_channels_and_words()
+			others = [("https://www.youtube.com/channel/%s/shorts" % channel,
+				None, name, channel) for channel, name in channels[:5]]
+			others += [("https://www.youtube.com/results?search_query=%s"
+				"&sp=%s" % (urllib.parse.quote_plus(word), self.SHORTS_TYPE),
+				None, "", "") for word in words[:3]]
+			known = {video["id"] for video in mine}
+			# a few of each, more of each when they are few
+			each = min(12, max(6, -(-count // max(1, len(others)))))
+			mine += [video for video in self.mixed_shorts(others, each)
+				if video["id"] not in known]
+		# not again the ones watched to the end
+		seen = watched_ids()
+		mine = [video for video in mine if video["id"] not in seen]
+		mine = self.sorted_shorts(mine, count, order)
+		if len(mine) < count:
+			# little or nothing known of the user yet: after those, what
+			# YouTube proposes to all
+			known = {video["id"] for video in mine} | seen
+			try:
+				mine += [video for video in self.sorted_shorts(
+					self.shorts_of("https://www.youtube.com/results?"
+						"search_query=shorts&sp=%s" % self.SHORTS.get(order,
+							self.SHORTS_TYPE)), count, order)
+					if video["id"] not in known][:count - len(mine)]
+			except Exception:
+				if not mine:
+					raise
+		return mine
+
+	def mixed_shorts(self, sources, each=0):
+		"""The shorts of several pages, read at the same time, one of each
+		in turn (at most each of a page, if given)."""
+		from concurrent.futures import ThreadPoolExecutor
+
+		def read(source):
+			address, cookies, channel, channel_id = source
+			try:
+				found = self.shorts_of(address, cookies, channel, channel_id)
+			except Exception:
+				return []
+			return found[:each] if each else found
+
+		with ThreadPoolExecutor(4) as pool:
+			lists = list(pool.map(read, sources))
+		mixed = []
+		known = set()
+		for turn in range(max((len(found) for found in lists), default=0)):
+			for found in lists:
+				if turn < len(found) and found[turn]["id"] not in known:
+					known.add(found[turn]["id"])
+					mixed.append(found[turn])
+		return mixed
 
 	RSS = "https://www.youtube.com/feeds/videos.xml?channel_id=%s"
 	ATOM = {"a": "http://www.w3.org/2005/Atom",

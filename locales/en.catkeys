@@ -1,4 +1,4 @@
-1	english	application/x-vnd.atomozero-Cinema	3715934527
+1	english	application/x-vnd.atomozero-Cinema	289420174
 Video quality:	Settings		Video quality:
 Downloaded	Detail		Downloaded
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.
@@ -30,6 +30,7 @@ Move to Trash	Window		Move to Trash
 Getting the video ready	Player		Getting the video ready
 Not signed in.	Settings		Not signed in.
 TV channels	Settings		TV channels
+YouTube Shorts	Window		YouTube Shorts
 Getting the details…	Detail		Getting the details…
 With a key, the library gets posters, plots and casts. It is free.	Settings		With a key, the library gets posters, plots and casts. It is free.
 Only these pages use the account; Cinema keeps no password.	Settings		Only these pages use the account; Cinema keeps no password.
@@ -79,8 +80,8 @@ Cinema	System name		Cinema
 The video could not be got ready	Window		The video could not be got ready
 Folders of the library	Settings		Folders of the library
 Moving to the network folder	Window		Moving to the network folder
-No videos found	Window		No videos found
 Watch later	Window		Watch later
+No videos found	Window		No videos found
 See all	Home		See all
 Click to watch it	Window		Click to watch it
 Open the channel	Grid		Open the channel

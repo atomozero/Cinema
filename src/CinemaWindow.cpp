@@ -442,9 +442,20 @@ CinemaWindow::_UpdateSources()
 		message->AddString("provider", provider.id);
 		BMenuItem* item = new BMenuItem(provider.name.String(), message);
 		item->SetTarget(this);
-		item->SetMarked(provider.id == fSearchProvider);
+		item->SetMarked(provider.id == fSearchProvider && !fSearchShorts);
 		menu->AddItem(item);
 		count++;
+		// its shorts, searched apart
+		if (provider.id == "youtube") {
+			message = new BMessage(kMsgSearchSource);
+			message->AddString("provider", provider.id);
+			message->AddBool("shorts", true);
+			item = new BMenuItem(B_TRANSLATE("YouTube Shorts"), message);
+			item->SetTarget(this);
+			item->SetMarked(provider.id == fSearchProvider && fSearchShorts);
+			menu->AddItem(item);
+			count++;
+		}
 	}
 	Style::ScaleMenu(menu);
 	if (count > 1 && fSourceField->IsHidden())
@@ -2128,25 +2139,36 @@ CinemaWindow::MessageReceived(BMessage* message)
 				_AddPodcast(query.String());
 				break;
 			}
-			// "@peertube words" searches another source than the menu's
+			// "@peertube words" searches another source than the menu's,
+			// "@shorts words" the shorts of YouTube
 			BString provider = fSearchProvider;
+			bool shorts = fSearchShorts;
 			if (query.ByteAt(0) == '@') {
 				int32 space = query.FindFirst(' ');
 				if (space > 1) {
 					query.CopyInto(provider, 1, space - 1);
 					query.Remove(0, space);
 					query.Trim();
+					shorts = provider.ICompare("shorts") == 0;
+					if (shorts)
+						provider = "youtube";
 				}
 			}
 			fCategoryBar->SetSelected(-1);
 			fChannelId = "";
-			_Search(query.String(), provider.String());
+			_Search(query.String(), provider.String(),
+				shorts && provider == "youtube" ? "shorts" : "");
 			fGrid->MakeFocus(true);
 			break;
 		}
 		case kMsgSearchSource:
 			fSearchProvider = message->GetString("provider", fProvider);
+			fSearchShorts = message->GetBool("shorts", false);
 			fSearchField->MakeFocus(true);
+			// words in the field: searched again where chosen, as Enter
+			// would not (the field sends only what changed)
+			if (fSearchField->Text()[0] != '\0')
+				PostMessage(kMsgSearchField);
 			break;
 		case B_SIMPLE_DATA:
 		case B_REFS_RECEIVED:
