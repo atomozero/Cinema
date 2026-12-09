@@ -45,6 +45,9 @@ struct Settings {
 	bool		homeNetworkOffered = false;
 								// the tab of the servers of the home
 								// network was added once
+	bool		shortsOffered = false;
+								// the tab of YouTube's shorts was added
+								// once
 	bool		tvOffered;		// the free channels of the country were
 								// given a tab once
 	float		volume;			// of the player, 0 to 1, kept between runs

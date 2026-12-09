@@ -172,6 +172,7 @@ CinemaWindow::CinemaWindow()
 	fSettings = Settings::Load();
 	fSearchProvider = fSettings.searchSource;
 	_OfferTv();
+	_OfferShorts();
 	AddShortcut(',', B_COMMAND_KEY, new BMessage(kMsgShowSettings));
 
 	// the player, the fourth card
@@ -465,7 +466,8 @@ CinemaWindow::_ShowCategory(int32 index)
 	fChannelId = "";
 	const Category& category = fCategories[index];
 	// the news, made of the latest videos of news channels
-	BString news = category.news ? _NewsChannel() : BString();
+	BString news = category.news
+		? _NewsChannel(category.order) : BString();
 	if (!news.IsEmpty()) {
 		fGeneration++;
 		fGrid->ClearChannelHeader();
@@ -482,7 +484,7 @@ CinemaWindow::_ShowCategory(int32 index)
 			category.provider.String());
 	} else
 		_Search(category.query.String(), category.provider.String(),
-			category.order.String());
+			category.SearchOrder().String());
 	fGrid->MakeFocus(true);
 }
 
@@ -608,6 +610,13 @@ CinemaWindow::_PlayerOpened()
 	fPlayerView->RefreshSubtitles();
 	if (fFullScreen)
 		_DirectSync();
+	// a short: the file of the next one looked for now, for it to follow
+	// at once
+	MediaItem next;
+	if (fPlayingShort && _ShortNear(fPlayingId, 1, next)) {
+		fWanted = next.id;
+		_PrefetchWanted();
+	}
 }
 
 
@@ -1091,6 +1100,7 @@ CinemaWindow::_Videos(BMessage* message)
 		video.rating = message->GetDouble("rating", i, 0);
 		video.poster = message->GetString("poster", i, "");
 		video.thumbnail = message->GetString("thumbnail", i, "");
+		video.shortVideo = message->GetBool("short", i, false);
 		fItemProviders[video.id] = video.provider;
 		auto position = positions.find(video.id);
 		if (position != positions.end()) {
@@ -1303,6 +1313,7 @@ CinemaWindow::_LoadHome()
 	TimingMark("home asked");
 	fHomeStale = false;
 	fHomeRequests.clear();
+	fCategoryShelves.clear();
 	fHomeQueue.clear();
 	// fHomeRunning stays, as in _HomeChanged()
 	std::vector<ShelfSpec> shelves;
@@ -1340,7 +1351,20 @@ CinemaWindow::_LoadHome()
 		spec.seeAll = seeAll;
 		spec.message = B_TRANSLATE("Looking for the videos"
 			B_UTF8_ELLIPSIS);
+		// a search: the order of its videos chosen after its title
+		if (!fCategories[i].IsChannel()) {
+			spec.category = i;
+			spec.order = fCategories[i].order;
+			// the news: the newest first unless the most viewed are
+			// chosen
+			if (fCategories[i].news) {
+				spec.unchosen = "newest";
+				if (spec.order != "popular")
+					spec.order = "newest";
+			}
+		}
 		int32 shelf = shelves.size();
+		fCategoryShelves[i] = shelf;
 		shelves.push_back(spec);
 		int32 generation = --fHomeGeneration;
 		fHomeRequests[generation] = shelf;
@@ -1402,7 +1426,8 @@ CinemaWindow::_StartHomeRequests()
 			|| request.category >= (int32)fCategories.size())
 			continue;
 		const Category& category = fCategories[request.category];
-		BString news = category.news ? _NewsChannel() : BString();
+		BString news = category.news
+		? _NewsChannel(category.order) : BString();
 		if (!news.IsEmpty())
 			fHelper->Channel(request.generation, kResultCount, news,
 				"youtube");
@@ -1412,7 +1437,7 @@ CinemaWindow::_StartHomeRequests()
 		else
 			fHelper->Search(request.generation, kResultCount,
 				category.query, category.provider.String(),
-				category.order.String());
+				category.SearchOrder().String());
 		fHomeRunning.insert(request.generation);
 	}
 }
@@ -2008,6 +2033,10 @@ CinemaWindow::MessageReceived(BMessage* message)
 				_ShowCategory(index);
 			break;
 		}
+		case kMsgCategoryShorts:
+			_SetCategoryShorts(message->GetInt32("index", -1),
+				message->GetBool("shorts", false));
+			break;
 		case kMsgCategoryOrder:
 			_SetCategoryOrder(message->GetInt32("index", -1),
 				message->GetString("order", ""));
@@ -2490,6 +2519,10 @@ CinemaWindow::MessageReceived(BMessage* message)
 			_SavePosition();
 			_KeepScreenAwake();
 			break;
+		case kMsgPlayerNext:
+			if (fPlayerShown && fPlayingShort)
+				_PlayShort(message->GetInt32("delta", 1));
+			break;
 		case kMsgPlayerEnded:
 		{
 			// of a video closed since: nothing to do with this one
@@ -2499,6 +2532,10 @@ CinemaWindow::MessageReceived(BMessage* message)
 			if (fPlayer->Duration() > 0)
 				Positions::Set(fPlayingId, fPlayer->Duration(),
 					fPlayer->Duration());
+			// a short: the next one, as on YouTube, without going back
+			// to the list in between
+			if (fPlayingShort && _PlayShort(1))
+				break;
 			// an episode: the next one of the series, if it is in the list
 			MediaItem next;
 			bool episode = fPlayingKind == "episode"
@@ -2817,6 +2854,7 @@ CinemaWindow::MessageReceived(BMessage* message)
 			if (provider != NULL && provider[0] != '\0')
 				fItemProviders[id] = provider;
 			fNextKind = message->GetString("kind", "video");
+			fNextShort = message->GetBool("short", false);
 			if (strcmp(message->GetString("kind", ""), "series") == 0) {
 				// not something to play: its episodes
 				fChannelProviders[id] = provider != NULL ? provider : "library";
@@ -2846,7 +2884,11 @@ CinemaWindow::MessageReceived(BMessage* message)
 			recent.duration = message->GetInt32("duration", 0);
 			recent.path = path != NULL ? path : "";
 			recent.downloaded = path != NULL;
-			History::Remember(recent, fWorker->Cache());
+			recent.shortVideo = fNextShort;
+			// a short is not one to go on with later: kept out of the
+			// history, which would fill with them
+			if (!fNextShort)
+				History::Remember(recent, fWorker->Cache());
 			fHomeLoaded = false;
 			// for the star of the player
 			fPlayingItem = recent;
@@ -3626,11 +3668,12 @@ CinemaWindow::_RequeueDownloads()
 
 
 /*!	The channel the helper makes of the news channels chosen in the
-	settings (or the default ones): ":news:<id>,<id>..."; empty for none,
-	and the News tab searches then.
+	settings (or the default ones): ":news:<id>,<id>...", or
+	":news:popular:<id>,<id>..." for the most viewed of the month first;
+	empty for none, and the News tab searches then.
 */
 BString
-CinemaWindow::_NewsChannel()
+CinemaWindow::_NewsChannel(const char* order)
 {
 	Settings settings = Settings::Load();
 	std::vector<BString> channels = settings.newsChannelsSet
@@ -3638,6 +3681,8 @@ CinemaWindow::_NewsChannel()
 	if (channels.empty())
 		return "";
 	BString channel(":news:");
+	if (strcmp(order, "popular") == 0)
+		channel << "popular:";
 	for (size_t i = 0; i < channels.size(); i++) {
 		if (i > 0)
 			channel << ",";
@@ -3647,8 +3692,47 @@ CinemaWindow::_NewsChannel()
 }
 
 
-/*!	The order of a tab that searches, from its menu: "newest" first or
-	"relevant" first; kept in the file of the tabs, and shown at once.
+/*!	The short delta places after (before, if negative) the one of id, in
+	the list or the shelf of the home that has it.
+*/
+bool
+CinemaWindow::_ShortNear(const BString& id, int32 delta, MediaItem& short_)
+{
+	if (!fGrid->NeighbourOf(id.String(), delta, short_)
+		&& !fHome->NeighbourOf(id.String(), delta, short_))
+		return false;
+	return short_.shortVideo;
+}
+
+
+/*!	The short after (or before) the one playing, played in its place. */
+bool
+CinemaWindow::_PlayShort(int32 delta)
+{
+	MediaItem next;
+	if (!_ShortNear(fPlayingId, delta, next))
+		return false;
+	_SavePosition();
+	// the one played chosen in the list, for Esc to come back to it
+	fGrid->Select(next.id);
+	fHome->Select(next.id);
+	BMessage play(kMsgPlay);
+	play.AddString("id", next.id);
+	play.AddString("title", next.title);
+	play.AddString("provider", next.provider);
+	play.AddString("kind", next.kind);
+	play.AddString("channel", next.channel);
+	play.AddString("channel id", next.channelId);
+	play.AddInt32("duration", next.duration);
+	play.AddBool("short", true);
+	PostMessage(&play);
+	return true;
+}
+
+
+/*!	The order of a tab that searches, from its menu: "newest" first,
+	"relevant" first or "popular" (the most viewed of the month); kept in
+	the file of the tabs, and shown at once.
 */
 void
 CinemaWindow::_SetCategoryOrder(int32 index, const char* order)
@@ -3659,7 +3743,27 @@ CinemaWindow::_SetCategoryOrder(int32 index, const char* order)
 	fCategories[index].order = order;
 	SaveCategories(fCategories);
 	fCategoryBar->SetCategories(fCategories);
-	fHomeLoaded = false;
+	// its shelf of the home asked again, the others left as they are
+	auto shelf = fCategoryShelves.find(index);
+	if (fHomeLoaded && shelf != fCategoryShelves.end()) {
+		for (auto request = fHomeRequests.begin();
+				request != fHomeRequests.end();) {
+			if (request->second == shelf->second)
+				request = fHomeRequests.erase(request);
+			else
+				request++;
+		}
+		// the news: the newest first unless the most viewed are chosen
+		fHome->SetShelfOrder(shelf->second, fCategories[index].news
+			&& strcmp(order, "popular") != 0 ? "newest" : order);
+		fHome->SetShelfMessage(shelf->second, B_TRANSLATE(
+			"Looking for the videos" B_UTF8_ELLIPSIS));
+		int32 generation = --fHomeGeneration;
+		fHomeRequests[generation] = shelf->second;
+		fHomeQueue.push_front({generation, shelf->second, index});
+		_StartHomeRequests();
+	} else
+		fHomeLoaded = false;
 	if (fCategoryBar->Selected() == fCategoryBar->CategoryTab(index))
 		_ShowCategory(index);
 }
@@ -4264,6 +4368,51 @@ CinemaWindow::_OfferTv()
 }
 
 
+/*!	A tab of YouTube's shorts, added once; taken away, it stays away. */
+void
+CinemaWindow::_OfferShorts()
+{
+	if (fSettings.shortsOffered)
+		return;
+	fSettings.shortsOffered = true;
+	Settings saved = Settings::Load();
+	saved.shortsOffered = true;
+	saved.Save();
+	for (const Category& existing : fCategories) {
+		if (existing.shorts)
+			return;
+	}
+	Category category;
+	category.name = B_TRANSLATE("Shorts");
+	category.query = B_TRANSLATE_COMMENT("shorts",
+		"searched on YouTube for the tab of the shorts");
+	category.shorts = true;
+	// after the searches of the examples, before the channels
+	size_t at = 0;
+	for (size_t i = 0; i < fCategories.size(); i++) {
+		if (!fCategories[i].IsChannel())
+			at = i + 1;
+	}
+	fCategories.insert(fCategories.begin() + at, category);
+	SaveCategories(fCategories);
+	fCategoryBar->SetCategories(fCategories);
+}
+
+
+/*!	A search tab shows the shorts of its search, or its videos again. */
+void
+CinemaWindow::_SetCategoryShorts(int32 index, bool shorts)
+{
+	if (index < 0 || index >= (int32)fCategories.size()
+		|| fCategories[index].IsChannel())
+		return;
+	fCategories[index].shorts = shorts;
+	// in the same order as before
+	BString order = fCategories[index].order;
+	_SetCategoryOrder(index, order.String());
+}
+
+
 /*!	The video servers of the home network (DLNA), found by the helper: a
 	tab of them, added once; taken away, it stays away.
 */
@@ -4372,6 +4521,9 @@ void
 CinemaWindow::_OpenPlayer(const char* address, const char* title,
 	const char* id)
 {
+	// the same video opened again (another size of it): still a short if
+	// it was one
+	bool again = fPlayerShown && fPlayingId == id;
 	if (fPlayerShown)
 		_ClosePlayer();
 	fPlayingId = id;
@@ -4379,6 +4531,9 @@ CinemaWindow::_OpenPlayer(const char* address, const char* title,
 	fPlayingTitle = title;
 	fPlayingKind = fNextKind;
 	fNextKind = "";
+	fPlayingShort = fNextShort || (again && fPlayingShort);
+	fNextShort = false;
+	fPlayerView->SetShorts(fPlayingShort);
 	fPlayerReturn = fCard;
 	fCards->SetVisibleItem(3);
 	fCard = 3;
@@ -4396,7 +4551,10 @@ CinemaWindow::_OpenPlayer(const char* address, const char* title,
 	// the overlay of the video before goes before its bitmap
 	fPlayerView->ClearOverlay();
 	// a video of YouTube made smaller goes on from where it was
-	bigtime_t at = fSettings.resume ? Positions::ResumeAt(id) : 0;
+	// a short always from its start, as on YouTube: the one before, gone
+	// back to, would end at once otherwise
+	bigtime_t at = fSettings.resume && !fPlayingShort
+		? Positions::ResumeAt(id) : 0;
 	if (fOpenAt >= 0 && fLowered == id)
 		at = fOpenAt;
 	fOpenAt = -1;

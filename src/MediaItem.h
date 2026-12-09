@@ -35,6 +35,8 @@ struct MediaItem {
 	double		rating;			// 0 to 10
 	BString		poster;			// address of a big picture
 	BString		thumbnail;		// address of a small one
+	bool		shortVideo;		// a short of YouTube: upright, one after
+								// the other in the player
 
 	// local
 	BString		path;			// the file, when downloaded
@@ -55,7 +57,7 @@ struct MediaItem {
 							&& provider != "library" && provider != "iptv"; }
 
 				MediaItem() : duration(0), year(0), views(0), rating(0),
-					picture(NULL), progress(-1), watched(false), resume(0),
+					shortVideo(false), picture(NULL), progress(-1), watched(false), resume(0),
 					downloaded(false), favorite(false) {}
 };
 

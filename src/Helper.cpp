@@ -618,6 +618,7 @@ add_item(BMessage& message, const Json& item, const char* fallbackProvider)
 	message.AddDouble("rating", item.GetDouble("rating", 0));
 	message.AddString("poster", text_of(item, "poster", "").c_str());
 	message.AddString("thumbnail", text_of(item, "thumbnail", "").c_str());
+	message.AddBool("short", item.GetBool("short", false));
 }
 
 

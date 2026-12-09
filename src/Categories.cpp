@@ -37,6 +37,8 @@ write_examples(const char* path)
 		"latest videos of a channel"));
 	fprintf(file, "%s\n", B_TRANSLATE("# or name = @iptv channel:<address "
 		"of an M3U list> for TV channels"));
+	fprintf(file, "%s\n", B_TRANSLATE("# or name = shorts:<search> for the "
+		"short videos of a search"));
 	fprintf(file, "%s = %s\n", B_TRANSLATE("News"),
 		B_TRANSLATE("news today"));
 	fprintf(file, "%s = %s\n", B_TRANSLATE("Music"),
@@ -57,6 +59,7 @@ write_examples(const char* path)
 
 
 static const char* kChannelPrefix = "channel:";
+static const char* kShortsPrefix = "shorts:";
 static const char* kCatalogSignature = "x-vnd.atomozero-Cinema";
 
 
@@ -198,7 +201,7 @@ LoadCategories()
 		category.name.Trim();
 		category.query.Trim();
 		// the order of a search, at the end
-		for (const char* order : { "newest", "relevant" }) {
+		for (const char* order : { "newest", "relevant", "popular" }) {
 			BString mark;
 			mark << "[" << order << "]";
 			if (category.query.EndsWith(mark)) {
@@ -216,6 +219,11 @@ LoadCategories()
 			category.query.CopyInto(category.provider, 1, space - 1);
 			category.query.Remove(0, space);
 			category.query.Trim();
+		}
+		if (category.query.StartsWith(kShortsPrefix)) {
+			category.query.Remove(0, strlen(kShortsPrefix));
+			category.query.Trim();
+			category.shorts = true;
 		}
 		if (category.query.StartsWith(kChannelPrefix)) {
 			category.query.CopyInto(category.channel, strlen(kChannelPrefix),
@@ -284,8 +292,9 @@ SaveCategories(const std::vector<Category>& categories)
 			BString order;
 			if (!category.order.IsEmpty())
 				order << " [" << category.order << "]";
-			fprintf(file, "%s = %s%s%s\n", name.String(), provider.String(),
-				query.String(), order.String());
+			fprintf(file, "%s = %s%s%s%s\n", name.String(), provider.String(),
+				category.shorts ? kShortsPrefix : "", query.String(),
+				order.String());
 		}
 	}
 	// on the disk before it takes the place of the old one: a power cut

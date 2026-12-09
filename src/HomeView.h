@@ -25,8 +25,19 @@ struct ShelfSpec {
 	BMessage			seeAll;
 	std::vector<MediaItem> videos;
 	BString				message;
+	int32				category;	// the tab of a search, whose order
+									// can be chosen after the title; or -1
+	BString				order;
+	BString				unchosen;	// the order when the chosen icon is
+									// clicked again
 
-						ShelfSpec() : seeAll((uint32)0) {}
+						ShelfSpec()
+							:
+							seeAll((uint32)0),
+							category(-1),
+							unchosen("relevant")
+						{
+						}
 };
 
 
@@ -48,6 +59,13 @@ public:
 									const std::vector<MediaItem>& videos);
 			void				SetShelfMessage(int32 index,
 									const char* message);
+			void				SetShelfOrder(int32 index, const char* order);
+			bool				NeighbourOf(const char* id, int32 delta,
+									MediaItem& neighbour) const;
+									// in the shelf that has it
+			void				Select(const char* id);
+									// in its shelf, the one focused when
+									// the home is back; the focus left
 			void				SetPicture(const char* id, BBitmap* picture);
 			void				SetProgress(const char* id, int32 progress);
 			void				SetFavorite(const char* id, bool favorite);
@@ -66,6 +84,7 @@ private:
 	struct Shelf {
 		BGroupView*	group;
 		VideoGrid*	row;
+		BView*		header;
 	};
 
 			void				_Clear();

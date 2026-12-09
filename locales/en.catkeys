@@ -1,4 +1,4 @@
-1	english	application/x-vnd.atomozero-Cinema	3628453207
+1	english	application/x-vnd.atomozero-Cinema	3715934527
 Video quality:	Settings		Video quality:
 Downloaded	Detail		Downloaded
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.
@@ -69,8 +69,8 @@ Put the single-file yt-dlp in ~/config/non-packaged/bin, as the README of Cinema
 %count% dropped	Player		%count% dropped
 even volume %gain% dB	Player		even volume %gain% dB
 %done% of %total%	Window		%done% of %total%
-For a FRITZ!Box: ftp://192.168.178.1/ and the name of its disk.	Settings		For a FRITZ!Box: ftp://192.168.178.1/ and the name of its disk.
 forced	Subtitles		forced
+For a FRITZ!Box: ftp://192.168.178.1/ and the name of its disk.	Settings		For a FRITZ!Box: ftp://192.168.178.1/ and the name of its disk.
 Go on from where a video was left	Settings		Go on from where a video was left
 Not copied to the network folder	Window		Not copied to the network folder
 Type what to look for at the top right	Window		Type what to look for at the top right
@@ -83,8 +83,8 @@ No videos found	Window		No videos found
 Watch later	Window		Watch later
 See all	Home		See all
 Click to watch it	Window		Click to watch it
-The videos did not come: is the network on?	Window		The videos did not come: is the network on?
 Open the channel	Grid		Open the channel
+The videos did not come: is the network on?	Window		The videos did not come: is the network on?
 Check	Settings		Check
 Most relevant first	Categories		Most relevant first
 It does not work: %error%	Settings		It does not work: %error%
@@ -93,8 +93,11 @@ Download	Grid		Download
 Channel	Grid		Channel
 Movies	Window		Movies
 Pausing…	Window		Pausing…
+shorts	Window	searched on YouTube for the tab of the shorts	shorts
 Season %d	Window	the folder of a season of a series downloaded	Season %d
 Looking for the videos…	Window		Looking for the videos…
+Most viewed this month	Categories		Most viewed this month
+Short videos	Categories		Short videos
 automatic	Player		automatic
 Favorites	Window		Favorites
 Can you see the video?	Player		Can you see the video?
@@ -152,6 +155,7 @@ That quality could not be had	Window		That quality could not be had
 # or name = @iptv channel:<address of an M3U list> for TV channels	Categories		# or name = @iptv channel:<address of an M3U list> for TV channels
 Install them now? pkgman asks before it changes anything, in a Terminal window.	Window		Install them now? pkgman asks before it changes anything, in a Terminal window.
 Classic films	Categories		Classic films
+Shorts	Window		Shorts
 Downloaded videos can be copied or moved there, with a right click.	Settings		Downloaded videos can be copied or moved there, with a right click.
 # or name = channel:<id> for the latest videos of a channel	Categories		# or name = channel:<id> for the latest videos of a channel
 From the web	Player		From the web
@@ -187,6 +191,7 @@ Follow	Detail		Follow
 No statistics for this video	Player		No statistics for this video
 Details	Grid		Details
 The lowest quality already	Window		The lowest quality already
+# or name = shorts:<search> for the short videos of a search	Categories		# or name = shorts:<search> for the short videos of a search
 Already downloaded	Grid		Already downloaded
 Never	Settings		Never
 Search	Settings		Search

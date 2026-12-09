@@ -1,4 +1,4 @@
-1	german	application/x-vnd.atomozero-Cinema	3628453207
+1	german	application/x-vnd.atomozero-Cinema	3715934527
 Video quality:	Settings		Videoqualität:
 Downloaded	Detail		Heruntergeladen
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		Automatisch fragt einmal, bei einer unbekannten Grafikkarte, ob du das Video siehst. O schaltet es während eines Videos um.
@@ -69,8 +69,8 @@ Put the single-file yt-dlp in ~/config/non-packaged/bin, as the README of Cinema
 %count% dropped	Player		%count% verworfen
 even volume %gain% dB	Player		gleichmäßige Lautstärke %gain% dB
 %done% of %total%	Window		%done% von %total%
-For a FRITZ!Box: ftp://192.168.178.1/ and the name of its disk.	Settings		Für eine FRITZ!Box: ftp://192.168.178.1/ und der Name ihres Speichers.
 forced	Subtitles		erzwungen
+For a FRITZ!Box: ftp://192.168.178.1/ and the name of its disk.	Settings		Für eine FRITZ!Box: ftp://192.168.178.1/ und der Name ihres Speichers.
 Go on from where a video was left	Settings		Videos dort fortsetzen, wo sie angehalten wurden
 Not copied to the network folder	Window		Nicht in den Netzwerkordner kopiert
 Type what to look for at the top right	Window		Oben rechts eingeben, wonach gesucht werden soll
@@ -83,8 +83,8 @@ No videos found	Window		Keine Videos gefunden
 Watch later	Window		Später ansehen
 See all	Home		Alle ansehen
 Click to watch it	Window		Zum Ansehen klicken
-The videos did not come: is the network on?	Window		Die Videos kamen nicht an: Ist das Netzwerk an?
 Open the channel	Grid		Kanal öffnen
+The videos did not come: is the network on?	Window		Die Videos kamen nicht an: Ist das Netzwerk an?
 Check	Settings		Prüfen
 Most relevant first	Categories		Relevanteste zuerst
 It does not work: %error%	Settings		Funktioniert nicht: %error%
@@ -93,8 +93,11 @@ Download	Grid		Herunterladen
 Channel	Grid		Kanal
 Movies	Window		Filme
 Pausing…	Window		Wird angehalten…
+shorts	Window	searched on YouTube for the tab of the shorts	shorts
 Season %d	Window	the folder of a season of a series downloaded	Staffel %d
 Looking for the videos…	Window		Suche nach Videos…
+Most viewed this month	Categories		Meistgesehen in diesem Monat
+Short videos	Categories		Kurzvideos
 automatic	Player		automatisch
 Favorites	Window		Favoriten
 Can you see the video?	Player		Siehst du das Video?
@@ -152,6 +155,7 @@ That quality could not be had	Window		Diese Qualität war nicht zu bekommen
 # or name = @iptv channel:<address of an M3U list> for TV channels	Categories		# oder Name = @iptv channel:<Adresse einer M3U-Liste> für TV-Sender
 Install them now? pkgman asks before it changes anything, in a Terminal window.	Window		Jetzt installieren? pkgman fragt in einem Terminal-Fenster, bevor es etwas ändert.
 Classic films	Categories		Filmklassiker
+Shorts	Window		Shorts
 Downloaded videos can be copied or moved there, with a right click.	Settings		Heruntergeladene Videos lassen sich dorthin kopieren oder verschieben, mit einem Rechtsklick.
 # or name = channel:<id> for the latest videos of a channel	Categories		# oder Name = channel:<ID> für die neuesten Videos eines Kanals
 From the web	Player		Aus dem Web
@@ -187,6 +191,7 @@ Follow	Detail		Folgen
 No statistics for this video	Player		Keine Statistik für dieses Video
 Details	Grid		Details
 The lowest quality already	Window		Schon die niedrigste Qualität
+# or name = shorts:<search> for the short videos of a search	Categories		# oder Name = shorts:<Suche> für die Kurzvideos einer Suche
 Already downloaded	Grid		Bereits heruntergeladen
 Never	Settings		Nie
 Search	Settings		Suche

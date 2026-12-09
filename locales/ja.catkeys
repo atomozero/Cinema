@@ -1,4 +1,4 @@
-1	japanese	application/x-vnd.atomozero-Cinema	3628453207
+1	japanese	application/x-vnd.atomozero-Cinema	3715934527
 Video quality:	Settings		動画の画質:
 Downloaded	Detail		ダウンロード済み
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		自動では、知らないグラフィックカードで動画が見えるかを一度だけ尋ねます。再生中は O で切り替えられます。
@@ -69,8 +69,8 @@ Put the single-file yt-dlp in ~/config/non-packaged/bin, as the README of Cinema
 %count% dropped	Player		%count% 枚破棄
 even volume %gain% dB	Player		音量の均一化 %gain% dB
 %done% of %total%	Window		%done% / %total%
-For a FRITZ!Box: ftp://192.168.178.1/ and the name of its disk.	Settings		FRITZ!Box の場合: ftp://192.168.178.1/ とディスクの名前。
 forced	Subtitles		強制
+For a FRITZ!Box: ftp://192.168.178.1/ and the name of its disk.	Settings		FRITZ!Box の場合: ftp://192.168.178.1/ とディスクの名前。
 Go on from where a video was left	Settings		動画を止めたところから再開
 Not copied to the network folder	Window		ネットワークフォルダーにコピーできませんでした
 Type what to look for at the top right	Window		右上に探したいものを入力してください
@@ -83,8 +83,8 @@ No videos found	Window		動画が見つかりません
 Watch later	Window		後で見る
 See all	Home		すべて表示
 Click to watch it	Window		クリックして見る
-The videos did not come: is the network on?	Window		動画が届きませんでした: ネットワークはつながっていますか？
 Open the channel	Grid		チャンネルを開く
+The videos did not come: is the network on?	Window		動画が届きませんでした: ネットワークはつながっていますか？
 Check	Settings		確認
 Most relevant first	Categories		関連性の高い順
 It does not work: %error%	Settings		うまくいきません: %error%
@@ -93,8 +93,11 @@ Download	Grid		ダウンロード
 Channel	Grid		チャンネル
 Movies	Window		映画
 Pausing…	Window		一時停止中…
+shorts	Window	searched on YouTube for the tab of the shorts	shorts
 Season %d	Window	the folder of a season of a series downloaded	シーズン %d
 Looking for the videos…	Window		動画を検索中…
+Most viewed this month	Categories		今月の再生回数順
+Short videos	Categories		ショート動画
 automatic	Player		自動生成
 Favorites	Window		お気に入り
 Can you see the video?	Player		動画が見えますか?
@@ -152,6 +155,7 @@ That quality could not be had	Window		その画質は取得できませんでし
 # or name = @iptv channel:<address of an M3U list> for TV channels	Categories		# または 名前 = @iptv channel:<M3U リストのアドレス> でテレビチャンネル
 Install them now? pkgman asks before it changes anything, in a Terminal window.	Window		今すぐインストールしますか？pkgman はターミナルのウィンドウで、変更する前に確認します。
 Classic films	Categories		名作映画
+Shorts	Window		ショート
 Downloaded videos can be copied or moved there, with a right click.	Settings		ダウンロードした動画は右クリックでそこへコピーまたは移動できます。
 # or name = channel:<id> for the latest videos of a channel	Categories		# または 名前 = channel:<id> でチャンネルの最新動画
 From the web	Player		Webから
@@ -187,6 +191,7 @@ Follow	Detail		フォロー
 No statistics for this video	Player		この動画の統計はありません
 Details	Grid		詳細
 The lowest quality already	Window		すでに最低画質です
+# or name = shorts:<search> for the short videos of a search	Categories		# または 名前 = shorts:<検索> で検索のショート動画
 Already downloaded	Grid		すでにダウンロード済み
 Never	Settings		使わない
 Search	Settings		検索

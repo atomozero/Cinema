@@ -277,11 +277,23 @@ VideoGrid::SetWatched(const char* id, bool watched, int32 resume)
 bool
 VideoGrid::NextOf(const char* id, MediaItem& next) const
 {
-	for (size_t i = 0; i + 1 < fVideos.size(); i++) {
+	return NeighbourOf(id, 1, next);
+}
+
+
+/*!	The video delta places after (before, if negative) the one of id. */
+bool
+VideoGrid::NeighbourOf(const char* id, int32 delta, MediaItem& neighbour)
+	const
+{
+	for (size_t i = 0; i < fVideos.size(); i++) {
 		if (fVideos[i].id == id) {
-			next = fVideos[i + 1];
+			int32 at = (int32)i + delta;
+			if (at < 0 || at >= (int32)fVideos.size())
+				return false;
+			neighbour = fVideos[at];
 			// the picture stays with the grid
-			next.picture = NULL;
+			neighbour.picture = NULL;
 			return true;
 		}
 	}
@@ -833,6 +845,7 @@ VideoGrid::_Play(int32 index)
 	play.AddString("channel", fVideos[index].channel);
 	play.AddString("channel id", fVideos[index].channelId);
 	play.AddInt32("duration", fVideos[index].duration);
+	play.AddBool("short", fVideos[index].shortVideo);
 	if (!fVideos[index].path.IsEmpty())
 		play.AddString("path", fVideos[index].path);
 	Window()->PostMessage(&play);
@@ -954,6 +967,7 @@ VideoGrid::_ShowMenu(int32 index, BPoint where)
 	play->AddString("channel", video.channel);
 	play->AddString("channel id", video.channelId);
 	play->AddInt32("duration", video.duration);
+	play->AddBool("short", video.shortVideo);
 	if (!video.path.IsEmpty())
 		play->AddString("path", video.path);
 	menu->AddItem(new BMenuItem(B_TRANSLATE("Play"), play));

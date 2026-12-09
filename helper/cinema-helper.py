@@ -298,6 +298,71 @@ def relative_pattern(language):
 	return pattern
 
 
+# what a number shortened by YouTube is worth ("2,1 Mln", "674 k",
+# "33만", "216万"), in the languages of Cinema; the longest first
+COUNT_UNITS = (("mrd", 10 ** 9), ("bn", 10 ** 9), ("b", 10 ** 9),
+	("億", 10 ** 8), ("억", 10 ** 8), ("亿", 10 ** 8),
+	("mln", 10 ** 6), ("mio", 10 ** 6), ("млн", 10 ** 6), ("mi", 10 ** 6),
+	("m", 10 ** 6), ("万", 10 ** 4), ("만", 10 ** 4),
+	("mil", 1000), ("тис", 1000), ("tsd", 1000), ("천", 1000),
+	("千", 1000), ("k", 1000))
+
+
+def compact_count(text):
+	"""The number of views YouTube wrote shortened, or 0."""
+	plain = text.replace("\xa0", " ").replace("\u202f", " ").lower()
+	match = re.search(r"\d[\d.,' ]*", plain)
+	if not match:
+		return 0
+	number = match.group().strip()
+	rest = plain[match.end():].lstrip()
+	for unit, worth in COUNT_UNITS:
+		# "mi" of Portuguese, not the start of "mil"; "m" not of a word
+		if rest.startswith(unit) and not (unit in ("mi", "m", "b", "k")
+				and rest[len(unit):len(unit) + 1].isalpha()):
+			try:
+				return int(float(number.replace(" ", "").replace("'", "")
+					.replace(",", ".")) * worth)
+			except ValueError:
+				return 0
+	# written whole: "77.341", "1,259"
+	digits = re.sub(r"\D", "", number)
+	return int(digits) if digits else 0
+
+
+ENGLISH_AGES = {"s": 1, "sec": 1, "second": 1, "seconds": 1, "m": 60,
+	"min": 60, "minute": 60, "minutes": 60, "h": 3600, "hour": 3600,
+	"hours": 3600, "d": 86400, "day": 86400, "days": 86400,
+	"w": 604800, "week": 604800, "weeks": 604800, "mo": 2592000,
+	"month": 2592000, "months": 2592000, "y": 31536000,
+	"year": 31536000, "years": 31536000}
+UNIT_SECONDS = {"second": 1, "minute": 60, "hour": 3600, "day": 86400,
+	"week": 604800, "month": 2592000, "year": 31536000}
+
+
+def seconds_ago(text, language):
+	"""How long ago YouTube says ("3 gg fa", "1y ago"), in seconds, or
+	None."""
+	plain = text.replace("\xa0", " ").lower().strip()
+	if not plain:
+		return None
+	if language in RELATIVE_TIMES:
+		units, today, yesterday, joined = RELATIVE_TIMES[language]
+		match = relative_pattern(language).search(plain)
+		if match:
+			unit = units.get(match.group("unit").lower())
+			if unit:
+				return int(match.group("time")) * UNIT_SECONDS[unit]
+		if any(word in plain for word in today):
+			return 0
+		if any(word in plain for word in yesterday):
+			return 86400
+	match = re.search(r"(\d+)\s*([a-z]+)", plain)
+	if match and match.group(2) in ENGLISH_AGES:
+		return int(match.group(1)) * ENGLISH_AGES[match.group(2)]
+	return None
+
+
 def teach_languages(module):
 	"""yt-dlp reads when a video came out ("3 hours ago") in English only:
 	asked in the language the system prefers, for titles as written rather
@@ -751,6 +816,9 @@ def cached_details(name, fetch):
 
 
 USER_AGENT = "Cinema (Haiku)"
+# for a page of YouTube written for people: another agent may get another
+BROWSER_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 " \
+	"Firefox/140.0"
 # machines that play 320x240 or 360p at once, and need a faster processor
 # for more, such as the Toshiba AC100
 MACHINE = platform.machine().lower()
@@ -1378,7 +1446,13 @@ class YouTubeProvider(Provider):
 			"avatar": avatar,
 		}
 
+	# YouTube's filters of a search (the "sp" of its address): sorted by
+	# views, of those that came out this month
+	POPULAR = "CAMSAggE"
+
 	def search(self, query, count, order=""):
+		if order == "popular":
+			return self.popular(query, count)
 		if order != "newest":
 			return self.videos_of("ytsearch%d:%s" % (count, query), count)
 		# the latest first: YouTube no longer sorts a search by date (and
@@ -1410,6 +1484,98 @@ class YouTubeProvider(Provider):
 					videos.append(video)
 		videos.sort(key=lambda video: -(video.get("timestamp") or 0))
 		return videos[:max(count, 24)]
+
+	def popular(self, query, count):
+		"""The most viewed videos of the last month: YouTube's own sort,
+		the shorts (under a minute) left out as in the newest, unless too
+		few would be left; the most viewed first all the same."""
+		address = "https://www.youtube.com/results?search_query=%s&sp=%s" \
+			% (urllib.parse.quote_plus(query), self.POPULAR)
+		found = self.videos_of(address, count)
+		videos = [video for video in found if video.get("duration", 0) > 60]
+		if len(videos) < min(8, count):
+			videos = found
+		if any(video.get("views") for video in videos):
+			videos.sort(key=lambda video: -(video.get("views") or 0))
+		return videos[:count]
+
+	# the shorts of a search: YouTube's filter of their type, alone or with
+	# the upload date ("popular": this month; "newest": this week)
+	SHORTS = {"popular": "EgQIBBAJ", "newest": "EgQIAxAJ"}
+	SHORTS_TYPE = "EgIQCQ%3D%3D"
+
+	def shorts(self, query, count, order=""):
+		"""The shorts of a search, read from YouTube's page of results:
+		yt-dlp lists none of them there. In the language of the system,
+		as the titles are written; their views and age read from what the
+		page says of each. "popular": the most viewed of the month first,
+		"newest": the newest of the week first."""
+		language = system_language()
+		address = "https://www.youtube.com/results?search_query=%s&sp=%s" \
+			"&hl=%s" % (urllib.parse.quote_plus(query),
+				self.SHORTS.get(order, self.SHORTS_TYPE),
+				YOUTUBE_LANGUAGES.get(language, "en"))
+		page = http_get(address, headers={"User-Agent": BROWSER_AGENT,
+			"Accept-Language": YOUTUBE_LANGUAGES.get(language, "en")},
+			timeout=20, limit=8 * 1024 * 1024).decode("utf-8", "replace")
+		start = page.find("var ytInitialData = ")
+		if start < 0:
+			return []
+		data, _ = json.JSONDecoder().raw_decode(page,
+			start + len("var ytInitialData = "))
+		found = []
+
+		def walk(value):
+			if isinstance(value, dict):
+				short = value.get("shortsLockupViewModel")
+				if short is not None:
+					found.append(short)
+					return
+				for inner in value.values():
+					walk(inner)
+			elif isinstance(value, list):
+				for inner in value:
+					walk(inner)
+
+		walk(data)
+		videos = []
+		known = set()
+		now = time.time()
+		for short in found:
+			try:
+				video_id = short["onTap"]["innertubeCommand"][
+					"reelWatchEndpoint"]["videoId"]
+			except (KeyError, TypeError):
+				continue
+			if video_id in known:
+				continue
+			known.add(video_id)
+			overlay = short.get("overlayMetadata") or {}
+			title = (overlay.get("primaryText") or {}).get("content") or ""
+			said = (overlay.get("secondaryText") or {}).get("content") or ""
+			# "674K views · 1 year ago"; the title alone when the page
+			# writes no overlay
+			views, _, age = said.partition("\u00b7")
+			if not title:
+				title = (short.get("accessibilityText") or "").split(",")[0]
+			ago = seconds_ago(age, language)
+			stamp = int(now - ago) if ago is not None else 0
+			videos.append({"provider": self.id, "kind": "video",
+				"id": video_id, "title": clean(title), "description": "",
+				"channel": "", "channel_id": "", "duration": 0, "year": 0,
+				"date": time.strftime("%Y-%m-%d", time.gmtime(stamp))
+					if stamp else "",
+				"views": compact_count(views), "rating": 0.0, "poster": "",
+				"thumbnail": "https://i.ytimg.com/vi/%s/mqdefault.jpg"
+					% video_id,
+				"season": 0, "episode": 0, "timestamp": stamp,
+				"short": True})
+		if order == "popular" and any(video["views"] for video in videos):
+			videos.sort(key=lambda video: -video["views"])
+		elif order == "newest" and any(video["timestamp"]
+				for video in videos):
+			videos.sort(key=lambda video: -video["timestamp"])
+		return videos[:count]
 
 	RSS = "https://www.youtube.com/feeds/videos.xml?channel_id=%s"
 	ATOM = {"a": "http://www.w3.org/2005/Atom",
@@ -1514,19 +1680,29 @@ class YouTubeProvider(Provider):
 	def news(self, channels, count):
 		"""The latest videos of news channels together, the newest first,
 		from their RSS feeds (yt-dlp for one whose feed fails). A few
-		channels at a time."""
+		channels at a time. "popular:<id>,<id>": the most viewed of the
+		last month first instead, from the latest videos of each channel's
+		page (its feed has only the last 15, a day or two of news)."""
+		popular = channels.startswith("popular:")
+		if popular:
+			channels = channels[len("popular:"):]
 		ids = [channel for channel in channels.split(",")
 			if re.fullmatch(r"UC[\w-]{22}", channel)]
 		videos = []
 		lock = threading.Lock()
 
+		def page(channel, count):
+			return self.videos_of("https://www.youtube.com/channel/"
+				"%s/videos" % channel, count, channel_id=channel)
+
 		def fetch(channel):
 			try:
-				found = self.feed_of(channel)
+				found = page(channel, 30) if popular \
+					else self.feed_of(channel)
 			except Exception:
 				try:
-					found = self.videos_of("https://www.youtube.com/channel/"
-						"%s/videos" % channel, 8, channel_id=channel)
+					found = self.feed_of(channel) if popular \
+						else page(channel, 8)
 				except Exception:
 					return
 			with lock:
@@ -1535,7 +1711,14 @@ class YouTubeProvider(Provider):
 		from concurrent.futures import ThreadPoolExecutor
 		with ThreadPoolExecutor(4) as pool:
 			list(pool.map(fetch, ids))
-		videos.sort(key=lambda video: -(video.get("timestamp") or 0))
+		if popular:
+			# of the last month (a video whose day is unknown kept)
+			since = time.time() - 31 * 24 * 60 * 60
+			videos = [video for video in videos
+				if not video.get("timestamp") or video["timestamp"] >= since]
+			videos.sort(key=lambda video: -(video.get("views") or 0))
+		else:
+			videos.sort(key=lambda video: -(video.get("timestamp") or 0))
 		return videos[:max(count, 60)]
 
 	def channel(self, channel_id, count):
@@ -2234,11 +2417,15 @@ class ArchiveProvider(Provider):
 			"episode": 0,
 		}
 
-	def items(self, query, count, channel_id="", named=True):
+	# the orders of a search: the most downloaded of all time unless said;
+	# "month" is the downloads of the last thirty days
+	SORTS = {"newest": "publicdate desc", "popular": "month desc"}
+
+	def items(self, query, count, channel_id="", named=True, order=""):
 		response = self.get_json("/advancedsearch.php", [("q", query)]
 			+ [("fl[]", field) for field in self.FIELDS]
-			+ [("sort[]", "downloads desc"), ("rows", str(count)),
-				("output", "json")])
+			+ [("sort[]", self.SORTS.get(order, "downloads desc")),
+				("rows", str(count)), ("output", "json")])
 		items = []
 		for document in response.get("response", {}).get("docs", []):
 			item = self.item(document, channel_id, named)
@@ -2260,7 +2447,7 @@ class ArchiveProvider(Provider):
 		return " ".join(word.lower() if word in ("AND", "OR", "NOT")
 			else word for word in text.split())
 
-	def search(self, query, count, named=True, licensed=False):
+	def search(self, query, count, named=True, licensed=False, order=""):
 		"""Titles with the words first, the most downloaded before; then,
 		if they are few, the items that have them anywhere: sorted by
 		downloads alone, these came first for a title they only named in
@@ -2270,11 +2457,11 @@ class ArchiveProvider(Provider):
 			return []
 		where = self.PLAYABLE + (self.LICENSED if licensed else "")
 		items = self.items("title:(%s)%s" % (words, where), count,
-			named=named)
+			named=named, order=order)
 		if len(items) < count // 2:
 			known = set(item["id"] for item in items)
 			for item in self.items("(%s)%s" % (words, where), count,
-					named=named):
+					named=named, order=order):
 				if item["id"] not in known and len(items) < count:
 					known.add(item["id"])
 					items.append(item)
@@ -2408,9 +2595,19 @@ class PeerTubeProvider(Provider):
 	# Commons (1-6) and public domain (7)
 	SHARED = range(1, 8)
 
-	def search(self, query, count, licensed=False):
+	# the orders of a search, as SepiaSearch sorts: the most viewed of the
+	# videos of the last thirty days for "popular"
+	SORTS = {"newest": "-publishedAt", "popular": "-views"}
+
+	def search(self, query, count, licensed=False, order=""):
 		query = [("search", query), ("count", count), ("nsfw", "false"),
 			("isLive", "false")]
+		if order in self.SORTS:
+			query.append(("sort", self.SORTS[order]))
+		if order == "popular":
+			month = time.gmtime(time.time() - 30 * 24 * 60 * 60)
+			query.append(("startDate", time.strftime("%Y-%m-%dT%H:%M:%SZ",
+				month)))
 		if licensed:
 			query += [("licenceOneOf", licence) for licence in self.SHARED]
 		response = http_json(self.SEARCH, query)
@@ -4431,12 +4628,20 @@ register(LibraryProvider)
 
 
 def job_search(provider, tag, count, query, order=""):
+	# "shorts", "shorts:popular"...: the shorts of the search, where the
+	# source has them, in the order after the colon
+	shorts = order == "shorts" or order.startswith("shorts:")
+	sort = order.partition(":")[2] if shorts else order
+
 	def search():
 		wait_for_play()
-		# the newest first, where the source can give them so
-		if order == "newest":
+		if shorts and hasattr(provider, "shorts"):
+			return provider.shorts(query, count, sort)
+		# the newest first, or the most viewed of the month, where the
+		# source can give them so
+		if sort in ("newest", "popular"):
 			try:
-				return provider.search(query, count, order)
+				return provider.search(query, count, order=sort)
 			except TypeError:
 				pass
 		return provider.search(query, count)
@@ -4449,8 +4654,14 @@ def job_search(provider, tag, count, query, order=""):
 			name += " " + order
 		# the latest: looked for again after ten minutes, and never shown
 		# more than an hour old
-		if order == "newest":
+		if sort == "newest":
 			items = cached(name, search, 10 * 60, 60 * 60)
+		# the month's most viewed change slowly
+		elif sort == "popular":
+			items = cached(name, search, 3 * 60 * 60, 24 * 60 * 60)
+		# the shorts YouTube proposes change within the day
+		elif shorts:
+			items = cached(name, search, 60 * 60, 24 * 60 * 60)
 		else:
 			items = cached(name, search)
 		answer({"type": "results", "tag": tag, "items": items})
@@ -4467,7 +4678,12 @@ def job_channel(provider, tag, count, channel_id):
 		salt = getattr(provider, "cache_salt", None)
 		if salt is not None:
 			name += " " + salt()
-		if channel_id.startswith(":news:"):
+		if channel_id.startswith(":news:popular:"):
+			# the most viewed news of the month: a few hours go
+			items = cached(name, lambda: (wait_for_play(),
+				provider.channel(channel_id, count))[1], 3 * 60 * 60,
+				24 * 60 * 60)
+		elif channel_id.startswith(":news:"):
 			# the news: looked for again after ten minutes, never shown
 			# more than an hour old
 			items = cached(name, lambda: (wait_for_play(),

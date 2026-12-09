@@ -68,6 +68,7 @@ Settings::Load()
 	settings.searchSource = archive.GetString("search source", "");
 	settings.videoHeight = archive.GetInt32("video height", 0);
 	settings.tvOffered = archive.GetBool("tv offered", false);
+	settings.shortsOffered = archive.GetBool("shorts offered", false);
 	settings.homeNetworkOffered = archive.GetBool("home network offered",
 		false);
 	settings.networkFolder = archive.GetString("network folder", "");
@@ -108,6 +109,7 @@ Settings::Save() const
 	archive.AddInt32("video height", videoHeight);
 	archive.AddBool("tv offered", tvOffered);
 	archive.AddBool("home network offered", homeNetworkOffered);
+	archive.AddBool("shorts offered", shortsOffered);
 	archive.AddString("network folder", networkFolder);
 	archive.AddBool("organize downloads", organizeDownloads);
 	archive.AddBool("youtube account", youtubeAccount);

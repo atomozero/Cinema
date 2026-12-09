@@ -1,4 +1,4 @@
-1	chinese	application/x-vnd.atomozero-Cinema	3628453207
+1	chinese	application/x-vnd.atomozero-Cinema	3715934527
 Video quality:	Settings		视频画质：
 Downloaded	Detail		已下载
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		自动模式会在不认识的显卡上询问一次是否能看到视频。播放时可按 O 切换。
@@ -69,8 +69,8 @@ Put the single-file yt-dlp in ~/config/non-packaged/bin, as the README of Cinema
 %count% dropped	Player		丢弃 %count% 帧
 even volume %gain% dB	Player		均衡音量 %gain% dB
 %done% of %total%	Window		%done% / %total%
-For a FRITZ!Box: ftp://192.168.178.1/ and the name of its disk.	Settings		对于 FRITZ!Box：ftp://192.168.178.1/ 加上其磁盘名称。
 forced	Subtitles		强制
+For a FRITZ!Box: ftp://192.168.178.1/ and the name of its disk.	Settings		对于 FRITZ!Box：ftp://192.168.178.1/ 加上其磁盘名称。
 Go on from where a video was left	Settings		从上次停下的地方继续播放视频
 Not copied to the network folder	Window		未复制到网络文件夹
 Type what to look for at the top right	Window		在右上角输入要搜索的内容
@@ -83,8 +83,8 @@ No videos found	Window		未找到视频
 Watch later	Window		稍后观看
 See all	Home		查看全部
 Click to watch it	Window		点击观看
-The videos did not come: is the network on?	Window		视频没有到达：网络是否已连接？
 Open the channel	Grid		打开频道
+The videos did not come: is the network on?	Window		视频没有到达：网络是否已连接？
 Check	Settings		检查
 Most relevant first	Categories		最相关优先
 It does not work: %error%	Settings		无法使用：%error%
@@ -93,8 +93,11 @@ Download	Grid		下载
 Channel	Grid		频道
 Movies	Window		电影
 Pausing…	Window		正在暂停…
+shorts	Window	searched on YouTube for the tab of the shorts	shorts
 Season %d	Window	the folder of a season of a series downloaded	第 %d 季
 Looking for the videos…	Window		正在查找视频…
+Most viewed this month	Categories		本月最多观看
+Short videos	Categories		短视频
 automatic	Player		自动生成
 Favorites	Window		收藏
 Can you see the video?	Player		你能看到视频吗？
@@ -152,6 +155,7 @@ That quality could not be had	Window		无法获取该画质
 # or name = @iptv channel:<address of an M3U list> for TV channels	Categories		# 或 名称 = @iptv channel:<M3U 列表地址> 用于电视频道
 Install them now? pkgman asks before it changes anything, in a Terminal window.	Window		现在安装吗？pkgman 会在终端窗口中先询问再做任何更改。
 Classic films	Categories		经典电影
+Shorts	Window		短视频
 Downloaded videos can be copied or moved there, with a right click.	Settings		下载的视频可以右键复制或移动到那里。
 # or name = channel:<id> for the latest videos of a channel	Categories		# 或 名称 = channel:<id> 显示某个频道的最新视频
 From the web	Player		来自网络
@@ -187,6 +191,7 @@ Follow	Detail		关注
 No statistics for this video	Player		此视频没有统计信息
 Details	Grid		详细信息
 The lowest quality already	Window		已经是最低画质
+# or name = shorts:<search> for the short videos of a search	Categories		# 或 名称 = shorts:<搜索> 用于搜索的短视频
 Already downloaded	Grid		已经下载
 Never	Settings		从不
 Search	Settings		搜索

@@ -439,6 +439,22 @@ PlayerView::SetFavorite(int32 favorite)
 
 
 void
+PlayerView::SetShorts(bool shorts)
+{
+	fShorts = shorts;
+}
+
+
+void
+PlayerView::_Neighbour(int32 delta)
+{
+	BMessage next(kMsgPlayerNext);
+	next.AddInt32("delta", delta);
+	Window()->PostMessage(&next);
+}
+
+
+void
 PlayerView::Draw(BRect updateRect)
 {
 	if (fDirect)
@@ -1166,12 +1182,28 @@ PlayerView::KeyDown(const char* bytes, int32 count)
 			_SeekBy(step);
 			break;
 		case B_UP_ARROW:
+			if (fShorts) {
+				_Neighbour(-1);
+				break;
+			}
 			fPlayer->SetVolume(fPlayer->Volume() + 0.1f);
 			_ShowControls();
 			break;
 		case B_DOWN_ARROW:
+			if (fShorts) {
+				_Neighbour(1);
+				break;
+			}
 			fPlayer->SetVolume(fPlayer->Volume() - 0.1f);
 			_ShowControls();
+			break;
+		case B_PAGE_UP:
+			if (fShorts)
+				_Neighbour(-1);
+			break;
+		case B_PAGE_DOWN:
+			if (fShorts)
+				_Neighbour(1);
 			break;
 		case 'f':
 		case 'F':
@@ -1304,6 +1336,14 @@ PlayerView::MessageReceived(BMessage* message)
 		{
 			// up louder, as the arrow key
 			float delta = message->GetFloat("be:wheel_delta_y", 0);
+			// a short: the next one down, the one before up; a turn
+			// gives several of these at once
+			if (fShorts && delta != 0) {
+				if (system_time() - fLastWheel > 500000)
+					_Neighbour(delta > 0 ? 1 : -1);
+				fLastWheel = system_time();
+				break;
+			}
 			if (delta != 0) {
 				fPlayer->SetVolume(fPlayer->Volume()
 					+ (delta < 0 ? 0.1f : -0.1f));

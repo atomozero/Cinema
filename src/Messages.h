@@ -80,6 +80,7 @@ enum {
 	kMsgAddTorrent		= 'tadd',	// "source": a magnet link or a .torrent
 	kMsgAddPodcast		= 'padd',	// "address": the feed of a podcast
 	kMsgCategoryOrder	= 'cord',	// "index", "order": of a tab's search
+	kMsgCategoryShorts	= 'csht',	// "index", "shorts": its shorts or not
 	kMsgLanguagesChanged = 'lang',	// the system prefers other languages
 	kMsgHelperRest		= 'rest',	// a minute gone: may the helper rest?
 	kMsgToggleOverlay	= 'plov',	// the O key: the overlay off or on
@@ -120,6 +121,7 @@ enum {
 	kMsgSubtitleChosen	= 'pltc',	// a track or none chosen: kept for
 										// the next videos
 	kMsgPlayerFavorite	= 'plfv',	// the star of the video playing
+	kMsgPlayerNext		= 'plnx',	// "delta": the short after or before
 
 	// the settings
 	kMsgShowSettings	= 'stng',

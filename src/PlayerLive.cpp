@@ -1233,6 +1233,13 @@ Player::_LiveRender(AVFrame* frame)
 	int height = fBack->Bounds().IntegerHeight() + 1;
 	int flags = frame->width == width && frame->height == height
 		? SWS_POINT : SWS_FAST_BILINEAR;
+#if defined(__i386__) || defined(__x86_64__)
+	// the colours of a picture as wide as not a multiple of 16 (a short of
+	// YouTube, 360x640): FFmpeg's SSSE3 conversion goes 8 pixels past each
+	// line, and past the bitmap on the last one; the other way instead
+	if (width % 16 != 0)
+		flags |= SWS_ACCURATE_RND;
+#endif
 	// the colours of a large picture in slices, on the processors free
 	// of the decoding as much as they can be: the Sony drew 1536x2048 on
 	// one; a small one is quicker on one than waking the others

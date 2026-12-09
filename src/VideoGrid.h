@@ -76,6 +76,8 @@ public:
 									int32 resume);
 			void				Select(const char* id);
 			bool				NextOf(const char* id, MediaItem& next) const;
+			bool				NeighbourOf(const char* id, int32 delta,
+									MediaItem& neighbour) const;
 									// the item after id, if there is one
 									// -1: not downloading
 			void				SetDownloaded(const char* id,

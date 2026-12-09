@@ -1,4 +1,4 @@
-1	ukrainian	application/x-vnd.atomozero-Cinema	3628453207
+1	ukrainian	application/x-vnd.atomozero-Cinema	3715934527
 Video quality:	Settings		Якість відео:
 Downloaded	Detail		Завантажено
 Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		Автоматично: один раз запитує на незнайомій відеокарті, чи видно відео. O перемикає його під час відео.
@@ -69,8 +69,8 @@ Put the single-file yt-dlp in ~/config/non-packaged/bin, as the README of Cinema
 %count% dropped	Player		пропущено: %count%
 even volume %gain% dB	Player		рівна гучність %gain% дБ
 %done% of %total%	Window		%done% з %total%
-For a FRITZ!Box: ftp://192.168.178.1/ and the name of its disk.	Settings		Для FRITZ!Box: ftp://192.168.178.1/ та назва його диска.
 forced	Subtitles		примусові
+For a FRITZ!Box: ftp://192.168.178.1/ and the name of its disk.	Settings		Для FRITZ!Box: ftp://192.168.178.1/ та назва його диска.
 Go on from where a video was left	Settings		Продовжувати відео з місця зупинки
 Not copied to the network folder	Window		Не скопійовано в мережеву теку
 Type what to look for at the top right	Window		Введіть угорі праворуч, що шукати
@@ -83,8 +83,8 @@ No videos found	Window		Відео не знайдено
 Watch later	Window		Переглянути пізніше
 See all	Home		Переглянути всі
 Click to watch it	Window		Натисніть, щоб дивитися
-The videos did not come: is the network on?	Window		Відео не надійшли: чи увімкнена мережа?
 Open the channel	Grid		Відкрити канал
+The videos did not come: is the network on?	Window		Відео не надійшли: чи увімкнена мережа?
 Check	Settings		Перевірити
 Most relevant first	Categories		Спершу найрелевантніші
 It does not work: %error%	Settings		Не працює: %error%
@@ -93,8 +93,11 @@ Download	Grid		Завантажити
 Channel	Grid		Канал
 Movies	Window		Фільми
 Pausing…	Window		Призупинення…
+shorts	Window	searched on YouTube for the tab of the shorts	shorts
 Season %d	Window	the folder of a season of a series downloaded	Сезон %d
 Looking for the videos…	Window		Пошук відео…
+Most viewed this month	Categories		Найпопулярніші за місяць
+Short videos	Categories		Короткі відео
 automatic	Player		автоматичні
 Favorites	Window		Обране
 Can you see the video?	Player		Ви бачите відео?
@@ -152,6 +155,7 @@ That quality could not be had	Window		Не вдалося отримати цю 
 # or name = @iptv channel:<address of an M3U list> for TV channels	Categories		# або назва = @iptv channel:<адреса списку M3U> для телеканалів
 Install them now? pkgman asks before it changes anything, in a Terminal window.	Window		Встановити зараз? pkgman спитає, перш ніж щось змінити, у вікні Терміналу.
 Classic films	Categories		Класичні фільми
+Shorts	Window		Shorts
 Downloaded videos can be copied or moved there, with a right click.	Settings		Завантажені відео можна скопіювати або перемістити туди правим клацанням.
 # or name = channel:<id> for the latest videos of a channel	Categories		# або назва = channel:<id> для останніх відео каналу
 From the web	Player		З інтернету
@@ -187,6 +191,7 @@ Follow	Detail		Стежити
 No statistics for this video	Player		Немає статистики для цього відео
 Details	Grid		Подробиці
 The lowest quality already	Window		Це вже найнижча якість
+# or name = shorts:<search> for the short videos of a search	Categories		# або назва = shorts:<пошук> для коротких відео пошуку
 Already downloaded	Grid		Вже завантажено
 Never	Settings		Ніколи
 Search	Settings		Пошук

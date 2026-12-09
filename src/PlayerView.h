@@ -56,6 +56,10 @@ public:
 			bool				HasOverlayContent() const;
 			void				SetDirect(bool direct);
 			void				SetFavorite(int32 favorite);
+			void				SetShorts(bool shorts);
+									// a short: the arrows up and down and
+									// the wheel go to the one before or
+									// after it, as on YouTube
 			void				SetOverlayQuestion(const char* card);
 			void				SetCover(BBitmap* cover);
 									// shown when there is only sound (a
@@ -71,6 +75,7 @@ public:
 									// to give (live TV, an address)
 
 private:
+			void				_Neighbour(int32 delta);
 			BRect				_PictureFrame(const BBitmap* picture) const;
 			bool				_PlaceOverlay();
 			BRect				_BarFrame() const;
@@ -128,6 +133,9 @@ private:
 			bool				fAsking = false;	// whether the video shows
 			BString				fCard;
 			bool				fShowStats = false;	// the I key
+			bool				fShorts = false;
+			bigtime_t			fLastWheel = 0;	// of the shorts: one turn,
+												// one short
 			std::vector<BString> fStatsLines;
 			BRect				fStatsRect;
 			BString				fAvailable;

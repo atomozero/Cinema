@@ -44,16 +44,25 @@ namespace {
 
 class ShelfHeader : public BView {
 public:
-								ShelfHeader(const char* title,
-									const BMessage& seeAll)
+								ShelfHeader(const ShelfSpec& spec)
 									:
 									BView("shelf", B_WILL_DRAW
 										| B_FULL_UPDATE_ON_RESIZE),
-									fTitle(title),
-									fSeeAll(seeAll),
-									fHover(false)
+									fTitle(spec.title),
+									fSeeAll(spec.seeAll),
+									fCategory(spec.category),
+									fOrder(spec.order),
+									fUnchosen(spec.unchosen),
+									fHover(false),
+									fHoverIcon(-1)
 									{
 										SetViewColor(kBackground);
+									}
+
+			void				SetOrder(const char* order)
+									{
+										fOrder = order;
+										Invalidate();
 									}
 
 	virtual	void				Draw(BRect updateRect)
@@ -62,12 +71,16 @@ public:
 										BRect link = _LinkFrame();
 										float space = link.IsValid()
 											? link.Width() + S(16) : 0;
+										space += _IconsWidth();
 										BString title(fTitle);
 										font.TruncateString(&title,
 											B_TRUNCATE_END,
 											Bounds().Width() - space);
 										DrawText(this, title.String(),
 											BPoint(0, S(24)), font, kText);
+
+										for (int32 i = 0; i < _Icons(); i++)
+											_DrawIcon(i);
 
 										if (link.IsValid()) {
 											BFont small = Font(kSeeAllSize);
@@ -90,14 +103,33 @@ public:
 
 	virtual	void				MouseDown(BPoint where)
 									{
-										if (!_LinkFrame().Contains(where))
-											return;
 										int32 buttons =
 											B_PRIMARY_MOUSE_BUTTON;
 										Window()->CurrentMessage()->FindInt32(
 											"buttons", &buttons);
 										if ((buttons
-												& B_PRIMARY_MOUSE_BUTTON) != 0)
+												& B_PRIMARY_MOUSE_BUTTON) == 0)
+											return;
+										int32 icon = _IconAt(where);
+										if (icon >= 0) {
+											// the order chosen again: back
+											// to the usual one
+											const char* order = kOrders[icon];
+											if (fOrder == order
+												&& fUnchosen == order)
+												return;
+											BMessage message(
+												kMsgCategoryOrder);
+											message.AddInt32("index",
+												fCategory);
+											message.AddString("order",
+												fOrder == order
+													? fUnchosen.String()
+													: order);
+											Window()->PostMessage(&message);
+											return;
+										}
+										if (_LinkFrame().Contains(where))
 											Window()->PostMessage(&fSeeAll);
 									}
 
@@ -105,14 +137,29 @@ public:
 										uint32 transit,
 										const BMessage* dragMessage)
 									{
-										bool hover = transit != B_EXITED_VIEW
+										bool inside = transit != B_EXITED_VIEW;
+										int32 icon = inside
+											? _IconAt(where) : -1;
+										if (icon != fHoverIcon) {
+											fHoverIcon = icon;
+											Invalidate();
+											SetToolTip(icon < 0 ? NULL
+												: icon == 0
+												? B_TRANSLATE_CONTEXT(
+													"Newest first",
+													"Categories")
+												: B_TRANSLATE_CONTEXT(
+													"Most viewed this month",
+													"Categories"));
+										}
+										bool hover = inside
 											&& _LinkFrame().Contains(where);
-										if (hover == fHover)
-											return;
-										fHover = hover;
-										Invalidate(_LinkFrame().
-											InsetByCopy(-1, -S(2)));
-										BCursor cursor(hover
+										if (hover != fHover) {
+											fHover = hover;
+											Invalidate(_LinkFrame().
+												InsetByCopy(-1, -S(2)));
+										}
+										BCursor cursor(fHover || icon >= 0
 											? B_CURSOR_ID_FOLLOW_LINK
 											: B_CURSOR_ID_SYSTEM_DEFAULT);
 										SetViewCursor(&cursor);
@@ -131,6 +178,105 @@ public:
 									}
 
 private:
+	// the orders of the icons after the title: the newest first, the most
+	// viewed of the month first
+	static	const char*			kOrders[2];
+
+			int32				_Icons() const
+									{ return fCategory >= 0 ? 2 : 0; }
+
+			float				_IconsWidth() const
+									{
+										return _Icons() > 0
+											? S(14) + 2 * S(22) : 0;
+									}
+
+			BRect				_IconFrame(int32 i) const
+									{
+										BFont font = Font(20, true);
+										float right = Bounds().Width()
+											- _IconsWidth()
+											- (_LinkFrame().IsValid()
+												? _LinkFrame().Width()
+													+ S(16) : 0);
+										float left = std::min(
+											font.StringWidth(fTitle.String()),
+											right) + S(14) + i * S(22);
+										float top = S(24) - S(15);
+										return BRect(left, top,
+											left + S(17), top + S(17));
+									}
+
+			int32				_IconAt(BPoint where) const
+									{
+										for (int32 i = 0; i < _Icons(); i++) {
+											if (_IconFrame(i).InsetByCopy(
+													-S(3), -S(3))
+													.Contains(where))
+												return i;
+										}
+										return -1;
+									}
+
+			void				_DrawIcon(int32 i)
+									{
+										BRect frame = _IconFrame(i);
+										bool chosen = fOrder == kOrders[i];
+										SetHighColor(chosen ? kAccent
+											: fHoverIcon == i ? kText
+											: kTextDim);
+										SetPenSize(std::max(1.0f,
+											(float)S(1.5)));
+										if (i == 0) {
+											// a calendar
+											BRect page = frame.InsetByCopy(
+												S(1), S(2));
+											page.bottom = frame.bottom;
+											StrokeRect(page);
+											FillRect(BRect(page.left,
+												page.top, page.right,
+												page.top + S(4)));
+											StrokeLine(BPoint(
+												page.left + S(4),
+												frame.top),
+												BPoint(page.left + S(4),
+													page.top + S(2)));
+											StrokeLine(BPoint(
+												page.right - S(4),
+												frame.top),
+												BPoint(page.right - S(4),
+													page.top + S(2)));
+											for (int32 row = 0; row < 2;
+													row++) {
+												for (int32 column = 0;
+														column < 3;
+														column++) {
+													float x = page.left
+														+ S(3) + column
+														* (page.Width()
+															- S(6)) / 2;
+													float y = page.top
+														+ S(8) + row * S(4);
+													FillRect(BRect(x - 1,
+														y - 1, x + 1,
+														y + 1));
+												}
+											}
+										} else {
+											// an eye
+											BRect eye = frame.InsetByCopy(0,
+												S(3.5));
+											StrokeArc(eye, 0, 180);
+											StrokeArc(eye, 180, 180);
+											BPoint center(
+												(eye.left + eye.right) / 2,
+												(eye.top + eye.bottom) / 2);
+											FillEllipse(center, S(3),
+												S(3));
+										}
+										SetPenSize(1);
+									}
+
 			BRect				_LinkFrame() const
 									{
 										if (fSeeAll.what == 0)
@@ -145,8 +291,16 @@ private:
 
 			BString				fTitle;
 			BMessage			fSeeAll;
+			int32				fCategory;	// of the tabs, if its order can
+											// be chosen; or -1
+			BString				fOrder;
+			BString				fUnchosen;
 			bool				fHover;
+			int32				fHoverIcon;
 };
+
+
+const char* ShelfHeader::kOrders[2] = { "newest", "popular" };
 
 
 }	// namespace
@@ -187,7 +341,7 @@ HomeView::SetShelves(const std::vector<ShelfSpec>& shelves)
 	_Clear();
 	fMessage = "";
 	for (const ShelfSpec& spec : shelves) {
-		ShelfHeader* header = new ShelfHeader(spec.title, spec.seeAll);
+		ShelfHeader* header = new ShelfHeader(spec);
 		VideoGrid* row = new VideoGrid;
 		row->SetShelfMode(S(kBaseTileWidth));
 		// what was watched or downloaded has no views nor date: no line
@@ -213,7 +367,7 @@ HomeView::SetShelves(const std::vector<ShelfSpec>& shelves)
 			.Add(header)
 			.Add(row);
 		AddChild(group);
-		fShelves.push_back({group, row});
+		fShelves.push_back({group, row, header});
 	}
 	ScrollTo(0, 0);
 	_Relayout();
@@ -227,6 +381,39 @@ HomeView::SetShelfVideos(int32 index, const std::vector<MediaItem>& videos)
 	if (index < 0 || index >= (int32)fShelves.size())
 		return;
 	fShelves[index].row->SetVideos(videos);
+}
+
+
+bool
+HomeView::NeighbourOf(const char* id, int32 delta, MediaItem& neighbour) const
+{
+	for (const Shelf& shelf : fShelves) {
+		if (shelf.row->NeighbourOf(id, delta, neighbour))
+			return true;
+	}
+	return false;
+}
+
+
+void
+HomeView::Select(const char* id)
+{
+	for (size_t i = 0; i < fShelves.size(); i++) {
+		if (fShelves[i].row->HasVideo(id)) {
+			fShelves[i].row->Select(id);
+			fFocusedShelf = (int32)i;
+			return;
+		}
+	}
+}
+
+
+void
+HomeView::SetShelfOrder(int32 index, const char* order)
+{
+	if (index < 0 || index >= (int32)fShelves.size())
+		return;
+	static_cast<ShelfHeader*>(fShelves[index].header)->SetOrder(order);
 }
 
 

@@ -148,8 +148,13 @@ private:
 			void				_FindAtHeight(int32 height);
 			void				_HidePlayer();
 			void				_OfferHomeNetwork();
+			void				_OfferShorts();
+			void				_SetCategoryShorts(int32 index, bool shorts);
 			void				_StartDownloads();
-			BString				_NewsChannel();
+			BString				_NewsChannel(const char* order = "");
+			bool				_ShortNear(const BString& id, int32 delta,
+									MediaItem& short_);
+			bool				_PlayShort(int32 delta);
 			void				_Retranslate();
 			void				_KeepScreenAwake();
 			void				_SetCategoryOrder(int32 index,
@@ -215,6 +220,8 @@ private:
 			MediaItem			fPlayingItem;	// as asked to play
 			BString				fPlayingKind;	// "episode": the next follows
 			BString				fNextKind;		// of the video about to play
+			bool				fNextShort = false;	// it is a short
+			bool				fPlayingShort = false;	// the one playing
 			BMessageRunner*		fPlayerSaver;
 			Settings			fSettings;
 			BMessenger			fSettingsWindow;
@@ -227,6 +234,7 @@ private:
 			int32				fHomeGeneration;
 			bool				fHomeLoaded;
 			std::map<int32, int32> fHomeRequests;
+			std::map<int32, int32> fCategoryShelves;	// tab -> its shelf
 			struct HomeRequest {
 				int32			generation;
 				int32			shelf;

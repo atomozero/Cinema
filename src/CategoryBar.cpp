@@ -412,6 +412,7 @@ CategoryBar::_ShowMenu(int32 index, BPoint where)
 			= {
 			{ "newest", B_TRANSLATE_MARK("Newest first") },
 			{ "relevant", B_TRANSLATE_MARK("Most relevant first") },
+			{ "popular", B_TRANSLATE_MARK("Most viewed this month") },
 		};
 		for (const auto& choice : kOrders) {
 			BMessage* message = new BMessage(kMsgCategoryOrder);
@@ -425,6 +426,19 @@ CategoryBar::_ShowMenu(int32 index, BPoint where)
 			menu->AddItem(item);
 		}
 		menu->AddSeparatorItem();
+		// a search of YouTube: its shorts instead of its videos
+		if (!fCategories[index].news
+			&& (fCategories[index].provider.IsEmpty()
+				|| fCategories[index].provider == "youtube")) {
+			BMessage* shorts = new BMessage(kMsgCategoryShorts);
+			shorts->AddInt32("index", index);
+			shorts->AddBool("shorts", !fCategories[index].shorts);
+			BMenuItem* item = new BMenuItem(B_TRANSLATE("Short videos"),
+				shorts);
+			item->SetMarked(fCategories[index].shorts);
+			menu->AddItem(item);
+			menu->AddSeparatorItem();
+		}
 	}
 	BMessage* message = new BMessage(kMsgRemoveCategory);
 	message->AddInt32("index", index);
